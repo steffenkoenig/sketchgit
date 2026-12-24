@@ -10,6 +10,7 @@
  * Delta commits (P033) are reconstructed by replaying the delta chain.
  */
 import { NextRequest, NextResponse } from "next/server";
+import type { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { immutableHeaders, mutableHeaders } from "@/lib/api/cacheHeaders";
@@ -28,12 +29,78 @@ import { ExportQuerySchema, ExportBodySchema } from "@/lib/api/exportSchema";
 import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "@/lib/server/roomPasswordCookie";
 import { migrateCanvasJson } from "@/lib/sketchgit/git/canvasSchemaMigrations";
 import { SchemaVersionTooNewError } from "@/lib/sketchgit/git/canvasSchemaVersion";
+import { CanvasNotRenderableError, MAX_EXPORT_JSON_LENGTH } from "@/lib/export/renderableCanvas";
+import { RenderQueueFullError } from "@/lib/export/renderQueue";
 
 // Re-export schemas so that lib/api/openapi.ts can import them without
 // transitively pulling in canvasRenderer (→ fabric/node → jsdom/canvas native
 // modules).  Schemas live in lib/api/exportSchema.ts; this re-export keeps the
 // public import surface at the route file (P062 convention).
 export { ExportQuerySchema, ExportBodySchema };
+
+type ExportFormat = z.infer<typeof ExportBodySchema>["format"];
+type ExportTheme = z.infer<typeof ExportBodySchema>["theme"];
+
+const CONTENT_TYPES: Record<ExportFormat, string> = {
+  png: "image/png",
+  svg: "image/svg+xml",
+  pdf: "application/pdf",
+};
+
+/** Room for `format`, `theme` and JSON whitespace around the canvas itself. */
+const MAX_BODY_BYTES = MAX_EXPORT_JSON_LENGTH + 1024;
+
+/** Renders the canvas and wraps the file, or the reason it failed, in a response. */
+async function exportResponse(
+  canvasJson: object,
+  { format, theme, roomId }: { format: ExportFormat; theme: ExportTheme; roomId: string },
+  cacheHeaders: Record<string, string>,
+): Promise<NextResponse> {
+  try {
+    // Dynamic import keeps fabric/node (and its jsdom/canvas native deps) out of
+    // the static module graph, preventing build-time "Failed to collect page data"
+    // errors while keeping full functionality at request time.
+    const { renderToSVG, renderToPNG, renderToPDF } = await import("@/lib/export/canvasRenderer");
+    const render = { svg: renderToSVG, pdf: renderToPDF, png: renderToPNG }[format];
+    const file = await render(canvasJson, theme);
+    return new NextResponse(typeof file === "string" ? file : new Uint8Array(file), {
+      headers: {
+        "Content-Type": CONTENT_TYPES[format],
+        "Content-Disposition": `attachment; filename="canvas-${encodeURIComponent(roomId)}.${format}"`,
+        ...cacheHeaders,
+      },
+    });
+  } catch (err) {
+    if (err instanceof CanvasNotRenderableError) {
+      return apiError(ApiErrorCode.VALIDATION_ERROR, err.message, 422);
+    }
+    if (err instanceof RenderQueueFullError) {
+      return apiError(ApiErrorCode.RATE_LIMITED, "Too many exports right now. Please try again shortly.", 503, undefined, {
+        "Retry-After": "10",
+      });
+    }
+    console.error("[export] render failed", err);
+    return apiError(ApiErrorCode.EXPORT_FAILED, "Export failed", 500);
+  }
+}
+
+/** Reads the request body, giving up as soon as it exceeds `maxBytes`. */
+async function readBody(req: NextRequest, maxBytes: number): Promise<string | null> {
+  const chunks: Uint8Array[] = [];
+  let received = 0;
+  const reader = req.body?.getReader();
+  if (!reader) return "";
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) return Buffer.concat(chunks).toString("utf8");
+    received += value.byteLength;
+    if (received > maxBytes) {
+      await reader.cancel();
+      return null;
+    }
+    chunks.push(value);
+  }
+}
 
 export async function GET(
   req: NextRequest,
@@ -110,46 +177,9 @@ export async function GET(
     return apiError(ApiErrorCode.CANVAS_NOT_FOUND, "Failed to resolve canvas state", 404);
   }
 
-  // Dynamic import keeps fabric/node (and its jsdom/canvas native deps) out of
-  // the static module graph, preventing build-time "Failed to collect page data"
-  // errors while keeping full functionality at request time.
-  const { renderToSVG, renderToPNG, renderToPDF } = await import("@/lib/export/canvasRenderer");
-
-  const filename = `canvas-${roomId}`;
   // P070 – SHA-addressed exports are immutable; use long-lived cache headers.
   // HEAD exports (no sha) must not be cached as the canvas can change at any time.
-  const cacheHdrs = reqSha ? immutableHeaders(reqSha) : mutableHeaders();
-
-  if (format === "svg") {
-    const svg = await renderToSVG(canvasJson, theme);
-    return new NextResponse(svg, {
-      headers: {
-        "Content-Type": "image/svg+xml",
-        "Content-Disposition": `attachment; filename="${filename}.svg"`,
-        ...cacheHdrs,
-      },
-    });
-  }
-
-  if (format === "pdf") {
-    const pdf = await renderToPDF(canvasJson, theme);
-    return new NextResponse(Buffer.from(pdf), {
-      headers: {
-        "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${filename}.pdf"`,
-        ...cacheHdrs,
-      },
-    });
-  }
-
-  const png = await renderToPNG(canvasJson, theme);
-  return new NextResponse(new Uint8Array(png), {
-    headers: {
-      "Content-Type": "image/png",
-      "Content-Disposition": `attachment; filename="${filename}.png"`,
-      ...cacheHdrs,
-    },
-  });
+  return exportResponse(canvasJson, { format, theme, roomId }, reqSha ? immutableHeaders(reqSha) : mutableHeaders());
 }
 
 /**
@@ -160,7 +190,8 @@ export async function GET(
  * dbEnsureRoom failed transiently on the WebSocket server side).
  *
  * No room or commit database lookup is performed — the caller supplies the
- * canvas state they are already viewing.
+ * canvas state they are already viewing. Rendering is bounded instead: by the
+ * body size here and by the limits in lib/export.
  */
 export async function POST(
   req: NextRequest,
@@ -168,7 +199,12 @@ export async function POST(
 ) {
   const { roomId } = await params;
 
-  const body: unknown = await req.json().catch(() => null);
+  const text = await readBody(req, MAX_BODY_BYTES);
+  if (text === null) {
+    return apiError(ApiErrorCode.VALIDATION_ERROR, "The canvas is too large to export.", 413);
+  }
+  let body: unknown = null;
+  try { body = JSON.parse(text); } catch { /* reported below */ }
   if (body === null) {
     return apiError(ApiErrorCode.INVALID_JSON, "Invalid JSON", 400);
   }
@@ -190,47 +226,5 @@ export async function POST(
     throw err;
   }
 
-  // Dynamic import — same reason as in the GET handler (keep fabric/node out of
-  // the static module graph to prevent build-time "Failed to collect page data").
-  const { renderToSVG, renderToPNG, renderToPDF } = await import("@/lib/export/canvasRenderer");
-
-  const filename = `canvas-${roomId}`;
-
-  try {
-    if (format === "svg") {
-      const svg = await renderToSVG(canvasJson, theme);
-      return new NextResponse(svg, {
-        headers: {
-          "Content-Type": "image/svg+xml",
-          "Content-Disposition": `attachment; filename="${filename}.svg"`,
-          ...mutableHeaders(),
-        },
-      });
-    }
-
-    if (format === "pdf") {
-      const pdf = await renderToPDF(canvasJson, theme);
-      return new NextResponse(Buffer.from(pdf), {
-        headers: {
-          "Content-Type": "application/pdf",
-          "Content-Disposition": `attachment; filename="${filename}.pdf"`,
-          ...mutableHeaders(),
-        },
-      });
-    }
-
-    const png = await renderToPNG(canvasJson, theme);
-    return new NextResponse(new Uint8Array(png), {
-      headers: {
-        "Content-Type": "image/png",
-        "Content-Disposition": `attachment; filename="${filename}.png"`,
-        ...mutableHeaders(),
-      },
-    });
-  } catch (error: unknown) {
-    if (error instanceof Error) {
-      console.error(error);
-    }
-    return apiError(ApiErrorCode.EXPORT_FAILED, "Export failed", 500);
-  }
+  return exportResponse(canvasJson, { format, theme, roomId }, mutableHeaders());
 }

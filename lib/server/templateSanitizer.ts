@@ -9,16 +9,16 @@
  *  - `_link` fields with a `javascript:` scheme (same class of attack the
  *    client-side double-click handler in canvasEngine.ts already guards
  *    against at click time — this is the save-time counterpart).
- *  - `src` fields on image objects pointing at an http(s) URL: the server
- *    renders thumbnails via node-canvas (StaticCanvas.loadFromJSON), which
- *    would fetch that URL server-side — an SSRF vector reachable by anyone
- *    who can save a template. Only `data:image/...` URLs are permitted,
- *    matching how this app actually produces images (mermaid rendering).
+ *  - `src`/`source` fields that are not embedded images. The app only ever
+ *    creates embedded ones (Mermaid diagrams, fill patterns); see
+ *    lib/export/embeddedImage.ts.
  *
  * `_id` fields are stripped everywhere (including nested group members) —
  * IDs are reassigned on instantiation by ensureObjId(), see
  * lib/sketchgit/git/objectIdTracker.ts.
  */
+
+import { isEmbeddedImageUrl } from "@/lib/export/embeddedImage";
 
 const MAX_JSON_BYTES = 300_000;
 const MAX_OBJECT_COUNT = 300;
@@ -34,10 +34,6 @@ function isSafeLink(link: string): boolean {
   }
 }
 
-function isSafeImageSrc(src: string): boolean {
-  return /^data:image\/(png|jpeg|jpg|gif|webp|svg\+xml);base64,/i.test(src);
-}
-
 function countObjects(node: unknown): number {
   if (!node || typeof node !== "object") return 0;
   let count = 0;
@@ -50,9 +46,16 @@ function countObjects(node: unknown): number {
   return count;
 }
 
-/** Recursively strips `_id` and neutralizes unsafe `_link`/`src` fields. */
+/**
+ * Recursively strips `_id` and neutralizes unsafe `_link`/`src`/`source` fields.
+ * Visits every nested value, because Fabric revives objects under any key.
+ */
 function sanitizeNode(node: unknown): void {
   if (!node || typeof node !== "object") return;
+  if (Array.isArray(node)) {
+    for (const child of node) sanitizeNode(child);
+    return;
+  }
   const obj = node as Record<string, unknown>;
 
   delete obj._id;
@@ -60,13 +63,11 @@ function sanitizeNode(node: unknown): void {
   if (typeof obj._link === "string" && obj._link && !isSafeLink(obj._link)) {
     delete obj._link;
   }
-  if (typeof obj.src === "string" && obj.src && !isSafeImageSrc(obj.src)) {
-    delete obj.src;
+  for (const key of ["src", "source"]) {
+    if (obj[key] && !isEmbeddedImageUrl(obj[key])) delete obj[key];
   }
 
-  if (Array.isArray(obj.objects)) {
-    for (const child of obj.objects) sanitizeNode(child);
-  }
+  for (const child of Object.values(obj)) sanitizeNode(child);
 }
 
 /**

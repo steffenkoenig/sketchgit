@@ -14,7 +14,8 @@ const mockCanvasInstance = {
 // Use a real class-like constructor so `new StaticCanvas(...)` works correctly.
 vi.mock('fabric/node', () => {
   function StaticCanvas() { return mockCanvasInstance; }
-  return { StaticCanvas };
+  const getEnv = () => ({ window: { _resourceLoader: { fetch: vi.fn() } } });
+  return { StaticCanvas, getEnv };
 });
 
 // P076 – mock pdf-lib using vi.hoisted so variables are available inside vi.mock factory.

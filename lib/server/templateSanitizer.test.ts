@@ -49,9 +49,18 @@ describe("sanitizeTemplateCanvasJson", () => {
     expect((result.objects as Array<Record<string, unknown>>)[0]._link).toBe("https://example.com");
   });
 
-  it("strips a remote http(s) image src (SSRF vector via server-side thumbnail rendering)", () => {
-    const result = sanitizeTemplateCanvasJson(validPayload({ src: "http://169.254.169.254/latest/meta-data/" }));
-    expect((result.objects as Array<Record<string, unknown>>)[0].src).toBeUndefined();
+  it("strips image sources that are not embedded, wherever they are", () => {
+    const src = "https://example.com/a.png";
+    const result = sanitizeTemplateCanvasJson(validPayload({
+      src, fill: { type: "pattern", source: src }, clipPath: { type: "image", src }, list: [{ src: [src] }],
+    }));
+    expect(JSON.stringify(result)).not.toContain("example.com");
+  });
+
+  it("keeps the SVG image of a Mermaid diagram", () => {
+    const src = "data:image/svg+xml;charset=utf-8,%3Csvg%3E%3C%2Fsvg%3E";
+    const result = sanitizeTemplateCanvasJson(validPayload({ src }));
+    expect((result.objects as Array<Record<string, unknown>>)[0].src).toBe(src);
   });
 
   it("keeps a data:image/png src", () => {
