@@ -45,6 +45,8 @@ import { prisma } from '@/lib/db/prisma';
 import { NextRequest } from 'next/server';
 import { CommitStorageType } from '@prisma/client';
 import { renderToPDF, renderToPNG, renderToSVG } from '@/lib/export/canvasRenderer';
+import { CanvasNotRenderableError, MAX_EXPORT_JSON_LENGTH } from '@/lib/export/renderableCanvas';
+import { RenderQueueFullError } from '@/lib/export/renderQueue';
 
 const mock = {
   roomFindUnique: prisma.room.findUnique as ReturnType<typeof vi.fn>,
@@ -317,6 +319,25 @@ describe('POST /api/rooms/[roomId]/export', () => {
     const json = await res.json() as { code: string };
     expect(json.code).toBe('SCHEMA_VERSION_TOO_NEW');
     expect(renderToPNG).not.toHaveBeenCalled();
+  });
+
+  it('returns 413 when the body exceeds the size limit', async () => {
+    const canvasJson = { ...CANVAS_JSON, padding: 'x'.repeat(MAX_EXPORT_JSON_LENGTH + 2048) };
+    const res = await POST(makePostRequest(ROOM_ID, { canvasJson }), { params });
+    expect(res.status).toBe(413);
+    expect(renderToPNG).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['422 when the canvas exceeds the render limits', new CanvasNotRenderableError('too many objects'), 422],
+    ['503 when too many exports are running', new RenderQueueFullError(), 503],
+    ['500 when rendering fails', new Error('internal detail'), 500],
+  ])('returns %s', async (_name, error, status) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.mocked(renderToPNG).mockRejectedValueOnce(error);
+    const res = await POST(makePostRequest(ROOM_ID, { canvasJson: CANVAS_JSON }), { params });
+    expect(res.status).toBe(status);
+    expect(await res.text()).not.toContain('internal detail');
   });
 
   it('returns 400 for invalid JSON body', async () => {

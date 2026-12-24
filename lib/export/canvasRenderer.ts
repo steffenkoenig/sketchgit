@@ -11,10 +11,17 @@
  * the default `fabric` entry point in a server context throws
  * "document is not defined" because it targets browsers.  All three export
  * formats (SVG, PNG, PDF) require the Node.js entry point.
+ *
+ * The JSON comes from clients. Every function here loads it through
+ * withCanvas(), which reduces it to safe, bounded content first.
+ *
  * The route tests mock this module to isolate rendering from API logic.
  */
 import { StaticCanvas } from 'fabric/node';
 import { PDFDocument } from 'pdf-lib';
+import './fabricResourceGuard';
+import { runInRenderQueue } from './renderQueue';
+import { toRenderableCanvas } from './renderableCanvas';
 
 const DEFAULT_WIDTH = 1920;
 const DEFAULT_HEIGHT = 1080;
@@ -31,19 +38,41 @@ function backgroundColor(theme: 'dark' | 'light'): string {
 }
 
 /**
+ * Load untrusted canvas JSON into a new headless canvas, hand it to `draw`
+ * and release it again.
+ * @throws {CanvasNotRenderableError} when the document exceeds the limits.
+ * @throws {RenderQueueFullError} when too many renders are waiting already.
+ */
+async function withCanvas<T>(
+  json: object,
+  size: { width: number; height: number },
+  theme: 'dark' | 'light',
+  draw: (canvas: StaticCanvas) => T,
+): Promise<T> {
+  const renderable = toRenderableCanvas(json);
+  return runInRenderQueue(async () => {
+    const canvas = new StaticCanvas(undefined, { ...size, backgroundColor: backgroundColor(theme) });
+    try {
+      await canvas.loadFromJSON(renderable);
+      return draw(canvas);
+    } finally {
+      void canvas.dispose();
+    }
+  });
+}
+
+function toPngBuffer(canvas: StaticCanvas, multiplier: number): Buffer {
+  const dataUrl = canvas.toDataURL({ format: 'png', multiplier });
+  return Buffer.from(dataUrl.replace(/^data:image\/png;base64,/, ''), 'base64');
+}
+
+/**
  * Render a canvas JSON snapshot to SVG markup.
  * Returns a string starting with `<svg …>`.
  */
 export async function renderToSVG(json: object, theme: 'dark' | 'light' = 'dark'): Promise<string> {
-  const canvas = new StaticCanvas(undefined, {
-    width: DEFAULT_WIDTH,
-    height: DEFAULT_HEIGHT,
-    backgroundColor: backgroundColor(theme),
-  });
-  await canvas.loadFromJSON(json);
-  const svg = canvas.toSVG();
-  void canvas.dispose();
-  return svg;
+  const size = { width: DEFAULT_WIDTH, height: DEFAULT_HEIGHT };
+  return withCanvas(json, size, theme, (canvas) => canvas.toSVG());
 }
 
 /**
@@ -61,16 +90,7 @@ export async function renderToPNG(
   width = DEFAULT_WIDTH,
   height = DEFAULT_HEIGHT,
 ): Promise<Buffer> {
-  const canvas = new StaticCanvas(undefined, {
-    width,
-    height,
-    backgroundColor: backgroundColor(theme),
-  });
-  await canvas.loadFromJSON(json);
-  const dataUrl = canvas.toDataURL({ format: 'png', multiplier });
-  void canvas.dispose();
-  const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-  return Buffer.from(base64, 'base64');
+  return withCanvas(json, { width, height }, theme, (canvas) => toPngBuffer(canvas, multiplier));
 }
 
 /**
@@ -89,37 +109,29 @@ export async function renderShapeTemplateThumbnail(
   width = 320,
   height = 240,
 ): Promise<Buffer> {
-  const canvas = new StaticCanvas(undefined, {
-    width,
-    height,
-    backgroundColor: backgroundColor(theme),
-  });
-  await canvas.loadFromJSON(json);
-
-  const objects = canvas.getObjects();
-  if (objects.length > 0) {
-    const margin = 16;
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const obj of objects) {
-      const rect = obj.getBoundingRect();
-      minX = Math.min(minX, rect.left);
-      minY = Math.min(minY, rect.top);
-      maxX = Math.max(maxX, rect.left + rect.width);
-      maxY = Math.max(maxY, rect.top + rect.height);
+  return withCanvas(json, { width, height }, theme, (canvas) => {
+    const objects = canvas.getObjects();
+    if (objects.length > 0) {
+      const margin = 16;
+      let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+      for (const obj of objects) {
+        const rect = obj.getBoundingRect();
+        minX = Math.min(minX, rect.left);
+        minY = Math.min(minY, rect.top);
+        maxX = Math.max(maxX, rect.left + rect.width);
+        maxY = Math.max(maxY, rect.top + rect.height);
+      }
+      const boxWidth = Math.max(maxX - minX, 1);
+      const boxHeight = Math.max(maxY - minY, 1);
+      const scale = Math.min((width - margin * 2) / boxWidth, (height - margin * 2) / boxHeight, 1);
+      const offsetX = (width - boxWidth * scale) / 2 - minX * scale;
+      const offsetY = (height - boxHeight * scale) / 2 - minY * scale;
+      canvas.setViewportTransform([scale, 0, 0, scale, offsetX, offsetY]);
     }
-    const boxWidth = Math.max(maxX - minX, 1);
-    const boxHeight = Math.max(maxY - minY, 1);
-    const scale = Math.min((width - margin * 2) / boxWidth, (height - margin * 2) / boxHeight, 1);
-    const offsetX = (width - boxWidth * scale) / 2 - minX * scale;
-    const offsetY = (height - boxHeight * scale) / 2 - minY * scale;
-    canvas.setViewportTransform([scale, 0, 0, scale, offsetX, offsetY]);
-  }
 
-  canvas.renderAll();
-  const dataUrl = canvas.toDataURL({ format: 'png', multiplier: 2 });
-  void canvas.dispose();
-  const base64 = dataUrl.replace(/^data:image\/png;base64,/, '');
-  return Buffer.from(base64, 'base64');
+    canvas.renderAll();
+    return toPngBuffer(canvas, 2);
+  });
 }
 
 /**
