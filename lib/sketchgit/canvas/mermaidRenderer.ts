@@ -7,6 +7,7 @@
  */
 
 import { logger } from '../logger';
+import { withStyleNonce } from './styleNonce';
 
 let mermaidTheme: 'dark' | 'default' | null = null;
 let renderCounter = 0;
@@ -94,7 +95,7 @@ export async function renderMermaidToDataUrl(
     await ensureMermaidInit(theme);
     const { default: mermaid } = await import('mermaid');
     const id = `mermaid-render-${++renderCounter}`;
-    const { svg } = await mermaid.render(id, code);
+    const { svg } = await withStyleNonce(() => mermaid.render(id, code));
     const fixedSvg = _fixSvgDimensions(svg);
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(fixedSvg)}`;
   } catch (err) {

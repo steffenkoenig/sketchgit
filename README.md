@@ -221,6 +221,7 @@ All variables are validated at startup via `lib/env.ts`. Copy `.env.example` for
 | `RESEND_API_KEY` / `EMAIL_FROM` | — | Email sending (password reset, 2FA codes, room activity digests) — absent in dev, emails silently no-op |
 | `DIGEST_JOB_INTERVAL_MINUTES` | — | How often the room-activity email digest job checks for due subscriptions (default: 15) |
 | `EMAIL_UNSUBSCRIBE_SECRET` | — | HMAC secret for one-click unsubscribe links (default: falls back to `AUTH_SECRET`) |
+| `TRUST_PROXY` | — | Number of reverse proxies in front of `server.ts`, for per-client limits (default: none). Not needed on Vercel |
 | `MAX_CLIENTS_PER_ROOM` | — | Max WebSocket clients per room (default: 50) |
 | `INVITATION_SECRET` | — | HMAC secret for invitation tokens |
 | `ROOM_EVENT_RETENTION_DAYS` | — | Activity feed retention in days (default: 90) |

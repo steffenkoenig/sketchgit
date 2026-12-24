@@ -44,7 +44,8 @@ export default async function RootLayout({ children }: RootLayoutProps) {
   const foucScript = `(function(){if(!document.cookie.includes('THEME=')&&window.matchMedia('(prefers-color-scheme: light)').matches){document.documentElement.classList.add('theme-light');}})();`;
 
   return (
-    <html lang={locale} className={`${themeClass}`}>
+    // The script below may add the theme class before React starts, which is no mismatch to report.
+    <html lang={locale} className={themeClass} suppressHydrationWarning>
       <head>
         {/*
           dangerouslySetInnerHTML is safe here: foucScript is a static,

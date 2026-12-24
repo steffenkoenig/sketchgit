@@ -9,17 +9,19 @@
 /**
  * Build a nonce-based CSP header string.
  *
- * @param nonce  – Base64-encoded random value generated per request.
- * @param isProd – When true, adds `upgrade-insecure-requests`.
+ * @param nonce   – Base64-encoded random value generated per request.
+ * @param isDev   – Allows what the Next.js dev server needs: eval and unmarked styles.
+ * @param isHttps – Adds `upgrade-insecure-requests`. Behind plain HTTP it would
+ *                  make the browser load every script from an https URL that does not exist.
  * @returns CSP header value string (directives joined by '; ').
  */
-export function buildCsp(nonce: string, isProd: boolean): string {
+export function buildCsp(nonce: string, { isDev = false, isHttps = false } = {}): string {
   return [
     "default-src 'self'",
     // P056: nonce replaces 'unsafe-inline' for script-src
-    `script-src 'self' 'nonce-${nonce}'`,
+    `script-src 'self' 'nonce-${nonce}'${isDev ? " 'unsafe-eval'" : ""}`,
     // P056: nonce-based restriction for <style> elements
-    `style-src 'self' 'nonce-${nonce}'`,
+    `style-src 'self' ${isDev ? "'unsafe-inline'" : `'nonce-${nonce}'`}`,
     // Allow inline style="" attributes (React inline styles, fabric.js canvas)
     // while keeping script-src nonce-only.
     "style-src-attr 'unsafe-inline'",
@@ -27,7 +29,9 @@ export function buildCsp(nonce: string, isProd: boolean): string {
     "font-src 'self'",
     // WebSocket connections
     "connect-src 'self' ws: wss:",
+    "object-src 'none'",
+    "base-uri 'self'",
     "frame-ancestors 'none'",
-    ...(isProd ? ["upgrade-insecure-requests"] : []),
+    ...(isHttps ? ["upgrade-insecure-requests"] : []),
   ].join('; ');
 }
