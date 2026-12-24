@@ -12,7 +12,7 @@
  *   parallelism: 4 threads
  * Target latency: ~200–500 ms on commodity server hardware.
  */
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomInt } from "node:crypto";
 import argon2 from "argon2";
 import bcrypt from "bcryptjs";
 // P088 – prismaRead routes to the read replica when configured; prismaWrite
@@ -151,39 +151,60 @@ export async function verifyCredentials(
 // ─── 2FA (Two-Factor Authentication) ──────────────────────────────────────────
 
 const TWO_FACTOR_TOKEN_TTL_MS = 10 * 60 * 1000; // 10 minutes
+/** Guesses allowed per pending code before 2FA is locked until the code expires. */
+const TWO_FACTOR_MAX_ATTEMPTS = 5;
 
 /**
- * Generate and persist a 6-digit 2FA token for `email`.
- * Deletes any existing tokens for that email.
+ * Generate and persist a 6-digit 2FA token for `email`, replacing a pending one.
+ *
+ * Failed guesses carry over to the replacement: otherwise someone who knows the
+ * password could request a fresh code after every few guesses and never run out.
+ * Returns null while the guesses are used up; the lock ends when the code expires.
  */
-export async function createTwoFactorToken(email: string): Promise<string> {
-  const { randomInt } = await import("node:crypto");
+export async function createTwoFactorToken(email: string): Promise<string | null> {
   const token = randomInt(100000, 1000000).toString(); // 6-digit CSPRNG token
-  const expires = new Date(Date.now() + TWO_FACTOR_TOKEN_TTL_MS);
+  const now = new Date();
+  const expires = new Date(now.getTime() + TWO_FACTOR_TOKEN_TTL_MS);
 
-  await prismaWrite.$transaction([
-    prismaWrite.twoFactorToken.deleteMany({ where: { identifier: email } }),
-    prismaWrite.twoFactorToken.create({
-      data: { identifier: email, token, expires },
-    }),
-  ]);
+  const replaced = await prismaWrite.twoFactorToken.updateMany({
+    where: { identifier: email, expires: { gt: now }, attempts: { lt: TWO_FACTOR_MAX_ATTEMPTS } },
+    data: { token, expires },
+  });
+  if (replaced.count === 1) return token;
 
+  const pending = await prismaWrite.twoFactorToken.findUnique({ where: { identifier: email } });
+  if (pending && pending.expires > now) return null;
+
+  await prismaWrite.twoFactorToken.upsert({
+    where: { identifier: email },
+    create: { identifier: email, token, expires },
+    update: { token, expires, attempts: 0 },
+  });
   return token;
 }
 
 /**
  * Verify a 2FA token for `email`. If valid, it is consumed (deleted).
  * Returns `true` if valid, `false` otherwise.
+ *
+ * The guess is counted before the code is compared, and consuming the code is a
+ * single DELETE, so parallel requests can neither exceed the limit nor use a code twice.
  */
 export async function verifyTwoFactorToken(email: string, token: string): Promise<boolean> {
-  const record = await prismaWrite.twoFactorToken.findFirst({
-    where: { identifier: email, token, expires: { gt: new Date() } },
+  const counted = await prismaWrite.twoFactorToken.updateMany({
+    where: {
+      identifier: email,
+      expires: { gt: new Date() },
+      attempts: { lt: TWO_FACTOR_MAX_ATTEMPTS },
+    },
+    data: { attempts: { increment: 1 } },
   });
+  if (counted.count === 0) return false;
 
-  if (!record) return false;
-
-  await prismaWrite.twoFactorToken.delete({ where: { identifier: email, token } });
-  return true;
+  const consumed = await prismaWrite.twoFactorToken.deleteMany({
+    where: { identifier: email, token },
+  });
+  return consumed.count === 1;
 }
 
 /**
@@ -315,7 +336,12 @@ export async function getGitHubAccountToken(userId: string): Promise<string | nu
  * Permanently delete a user by ID.
  * Cascade rules (defined in the Prisma schema) handle Account and
  * RoomMembership rows; Room.ownerId and Commit.authorId are set to null.
+ * Pending reset and 2FA tokens hold the e-mail address without a foreign key,
+ * so they are removed explicitly.
  */
 export async function deleteUser(userId: string): Promise<void> {
-  await prismaWrite.user.delete({ where: { id: userId } });
+  const { email } = await prismaWrite.user.delete({ where: { id: userId }, select: { email: true } });
+  if (!email) return;
+  await prismaWrite.verificationToken.deleteMany({ where: { identifier: email } });
+  await prismaWrite.twoFactorToken.deleteMany({ where: { identifier: email } });
 }

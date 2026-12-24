@@ -43,7 +43,7 @@ describe("sendEmail", () => {
   it("sends via Resend with from/to/subject/html when configured", async () => {
     process.env.RESEND_API_KEY = "re_test";
     process.env.EMAIL_FROM = "noreply@example.com";
-    mockSend.mockResolvedValue({ data: { id: "email_1" } });
+    mockSend.mockResolvedValue({ data: { id: "email_1" }, error: null });
 
     const result = await sendEmail({ to: "a@b.com", subject: "Hello", html: "<p>hi</p>" });
 
@@ -58,10 +58,21 @@ describe("sendEmail", () => {
     );
   });
 
+  it("reports an error that the provider returns instead of throwing", async () => {
+    process.env.RESEND_API_KEY = "re_test";
+    process.env.EMAIL_FROM = "noreply@example.com";
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    mockSend.mockResolvedValue({ data: null, error: { name: "validation_error", message: "domain not verified" } });
+
+    const result = await sendEmail({ to: "a@b.com", subject: "S", html: "<p>hi</p>" });
+
+    expect(result).toEqual({ sent: false, reason: "error" });
+  });
+
   it("derives a plain-text fallback from the HTML when text is omitted", async () => {
     process.env.RESEND_API_KEY = "re_test";
     process.env.EMAIL_FROM = "noreply@example.com";
-    mockSend.mockResolvedValue({});
+    mockSend.mockResolvedValue({ data: { id: "email_1" }, error: null });
 
     await sendEmail({ to: "a@b.com", subject: "S", html: "<p>Hello <b>world</b></p>" });
 
@@ -75,7 +86,7 @@ describe("sendEmail", () => {
   it("uses the provided text fallback verbatim when given", async () => {
     process.env.RESEND_API_KEY = "re_test";
     process.env.EMAIL_FROM = "noreply@example.com";
-    mockSend.mockResolvedValue({});
+    mockSend.mockResolvedValue({ data: { id: "email_1" }, error: null });
 
     await sendEmail({ to: "a@b.com", subject: "S", html: "<p>hi</p>", text: "custom text" });
 

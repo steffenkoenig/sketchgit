@@ -126,29 +126,37 @@ type TwoFactorFormProps = {
   code: string;
   setCode: (code: string) => void;
   error: string | null;
+  notice: string | null;
   loading: boolean;
   handleSubmit: (e: FormEvent) => void;
+  handleResendCode: () => void;
 };
 
 function TwoFactorForm({
   code,
   setCode,
   error,
+  notice,
   loading,
   handleSubmit,
+  handleResendCode,
 }: TwoFactorFormProps) {
   const t = useTranslations();
   return (
     <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
       {error && (
-        <p className="auth-error">{error}</p>
+        <p className="auth-error" role="alert">{error}</p>
+      )}
+      {notice && (
+        <p className="auth-subtitle" role="status">{notice}</p>
       )}
 
       <div>
-        <label className="auth-label" htmlFor="code">{t("auth.signIn.twoFactorLabel") ?? "2FA Code"}</label>
+        <label className="auth-label" htmlFor="code">{t("auth.signIn.twoFactorLabel")}</label>
         <input
           id="code"
           type="text"
+          inputMode="numeric"
           autoComplete="one-time-code"
           required
           value={code}
@@ -159,7 +167,10 @@ function TwoFactorForm({
       </div>
 
       <button type="submit" disabled={loading} className="auth-btn">
-        {loading ? (t("auth.signIn.verifying") ?? "Verifying...") : (t("auth.signIn.verify") ?? "Verify")}
+        {loading ? t("auth.signIn.verifying") : t("auth.signIn.verify")}
+      </button>
+      <button type="button" onClick={handleResendCode} disabled={loading} className="auth-btn-secondary">
+        {t("auth.signIn.resendCode")}
       </button>
     </form>
   );
@@ -176,9 +187,11 @@ function SignInForm() {
     setCode,
     show2fa,
     error,
+    notice,
     loading,
     callbackUrl,
     handleSubmit,
+    handleResendCode,
     handleGitHub,
   } = useSignIn();
 
@@ -188,15 +201,17 @@ function SignInForm() {
         <div className="auth-card">
           <div style={{ textAlign: "center", marginBottom: "20px" }}>
             <div className="auth-logo-badge" aria-hidden="true">🔒</div>
-            <h1 style={{ marginTop: "10px" }}>{t("auth.signIn.twoFactorTitle") ?? "Two-Factor Verification"}</h1>
-            <p className="auth-subtitle">{t("auth.signIn.twoFactorSubtitle") ?? "Enter the code sent to your email"}</p>
+            <h1 style={{ marginTop: "10px" }}>{t("auth.signIn.twoFactorTitle")}</h1>
+            <p className="auth-subtitle">{t("auth.signIn.twoFactorSubtitle")}</p>
           </div>
           <TwoFactorForm
             code={code}
             setCode={setCode}
             error={error}
+            notice={notice}
             loading={loading}
             handleSubmit={handleSubmit}
+            handleResendCode={handleResendCode}
           />
         </div>
       </div>

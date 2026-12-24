@@ -14,4 +14,6 @@
 
 ## Two-Factor Authentication (Milestone 2.0)
 - **Implementation:** Integrated an email-based Two-Factor Authentication (2FA) flow into the existing NextAuth v5 credentials provider. A custom `CredentialsSignin` subclass is thrown to propagate the `2FA_REQUIRED` state to the client without exposing raw error strings, which are sanitized by default in NextAuth v5.
-- **Verification:** OTP tokens are generated using `node:crypto`'s `randomInt` for CSPRNG security and are stored with a 10-minute expiry. They are verified seamlessly within the `authorize` callback if the `code` field is provided in the credentials payload.
+- **Verification:** OTP tokens are generated using `node:crypto`'s `randomInt` for CSPRNG security and are stored with a 10-minute expiry. They are verified within the `authorize` callback (`lib/server/credentialsAuthorize.ts`) if the `code` field is provided in the credentials payload.
+- **Guessing:** There is one pending code per address with an `attempts` counter. A guess is counted before the code is compared, five are allowed, and the counter carries over when a new code is requested. Only strings are accepted as credentials: Auth.js also takes JSON bodies, and an object would act as a Prisma filter.
+- **Changing the setting:** `/api/auth/2fa/enable` only sends a code; `/api/auth/2fa/verify` applies the change, for turning 2FA off as well.

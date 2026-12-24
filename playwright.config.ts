@@ -13,9 +13,8 @@ export default defineConfig({
   },
   // P087 – snapshots must be generated in the same environment they're compared
   // against (font rendering / anti-aliasing differ across OS + GPU). Baselines
-  // are generated inside mcr.microsoft.com/playwright:v1.61.0-noble — the same
-  // image family CI's `npx playwright install --with-deps chromium` on
-  // ubuntu-latest produces — never on a local macOS/Windows machine.
+  // are generated inside mcr.microsoft.com/playwright:v<installed @playwright/test
+  // version>-noble, the image CI's visual job uses — never on a local macOS/Windows machine.
   expect: {
     toHaveScreenshot: { maxDiffPixelRatio: 0.01 },
   },

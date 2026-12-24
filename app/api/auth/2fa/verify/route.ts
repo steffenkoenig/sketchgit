@@ -1,3 +1,8 @@
+/**
+ * POST /api/auth/2fa/verify
+ *
+ * Turns e-mail 2FA on (default) or off after checking the code sent by /api/auth/2fa/enable.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { validate } from "@/lib/api/validate";
@@ -7,6 +12,7 @@ import { auth } from "@/lib/auth";
 
 const Schema = z.object({
   code: z.string().length(6),
+  enable: z.boolean().default(true),
 });
 
 export async function POST(req: NextRequest) {
@@ -22,7 +28,7 @@ export async function POST(req: NextRequest) {
   const v = validate(Schema, body);
   if (!v.success) return v.response;
 
-  const { code } = v.data;
+  const { code, enable } = v.data;
 
   const isValid = await verifyTwoFactorToken(session.user.email, code);
 
@@ -30,8 +36,7 @@ export async function POST(req: NextRequest) {
     return apiError(ApiErrorCode.FORBIDDEN, "Invalid or expired verification code.", 403);
   }
 
-  // Set 2FA as enabled
-  await setTwoFactorEnabled(session.user.id, true);
+  await setTwoFactorEnabled(session.user.id, enable);
 
-  return NextResponse.json({ message: "2FA enabled successfully." });
+  return NextResponse.json({ message: `2FA ${enable ? "enabled" : "disabled"} successfully.` });
 }

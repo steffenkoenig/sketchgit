@@ -320,10 +320,10 @@ describe('getUserForAccountDeletion', () => {
 
 describe('deleteUser', () => {
   it('calls prisma delete', async () => {
-    const mockDelete = vi.fn().mockResolvedValue({});
+    const mockDelete = vi.fn().mockResolvedValue({ email: null });
     prisma.user.delete = mockDelete as any;
     await deleteUser('usr_1');
-    expect(mockDelete).toHaveBeenCalledWith({ where: { id: 'usr_1' } });
+    expect(mockDelete).toHaveBeenCalledWith({ where: { id: 'usr_1' }, select: { email: true } });
   });
 });
 

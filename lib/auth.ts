@@ -12,9 +12,7 @@ import { PrismaAdapter } from "@auth/prisma-adapter";
 import Credentials from "next-auth/providers/credentials";
 import GitHub from "next-auth/providers/github";
 import { prisma } from "@/lib/db/prisma";
-import { CredentialsSignin } from "next-auth";
-import { verifyCredentials, createTwoFactorToken, verifyTwoFactorToken } from "@/lib/db/userRepository";
-import { sendEmail } from "@/lib/server/email";
+import { authorizeCredentials } from "@/lib/server/credentialsAuthorize";
 import { withEncryptedAccountTokens } from "@/lib/server/encryptedAuthAdapter";
 
 // Build the provider list conditionally so that missing GitHub credentials
@@ -27,45 +25,7 @@ const providers = [
       password: { label: "Password", type: "password" },
       code: { label: "2FA Code", type: "text", optional: true },
     },
-    async authorize(credentials) {
-      if (!credentials?.email || !credentials?.password) return null;
-
-      const user = await verifyCredentials(
-        credentials.email as string,
-        credentials.password as string
-      );
-
-      if (!user) return null;
-
-      if (user.twoFactorEnabled) {
-        if (!credentials.code) {
-          // Generate token and send email
-          const token = await createTwoFactorToken(user.email!);
-          await sendEmail({
-            to: user.email!,
-            subject: "Your SketchGit 2FA Verification Code",
-            html: `<p>Your Two-Factor Authentication code is:</p><h2>${token}</h2><p>This code is valid for 10 minutes. If you did not request this, you can safely ignore this email.</p>`,
-          });
-          // Auth.js v5 error handling for custom errors.
-          class TwoFactorRequiredError extends CredentialsSignin {
-            code = "2FA_REQUIRED";
-          }
-          throw new TwoFactorRequiredError();
-        } else {
-          // Verify code
-          const isValid = await verifyTwoFactorToken(user.email!, credentials.code as string);
-          if (!isValid) {
-            class InvalidTwoFactorCodeError extends CredentialsSignin {
-              code = "INVALID_2FA_CODE";
-            }
-            throw new InvalidTwoFactorCodeError();
-          }
-        }
-      }
-
-      // Return the shape NextAuth expects
-      return { id: user.id, email: user.email, name: user.name };
-    },
+    authorize: authorizeCredentials,
   }),
 ];
 

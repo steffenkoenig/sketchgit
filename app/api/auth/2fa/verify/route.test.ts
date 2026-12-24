@@ -78,4 +78,23 @@ describe("POST /api/auth/2fa/verify", () => {
     expect(res.status).toBe(200);
     expect(mockSetTwoFactorEnabled).toHaveBeenCalledWith("usr_1", true);
   });
+
+  it("turns 2FA off only with a valid code", async () => {
+    const disable = () =>
+      POST(
+        new NextRequest("http://localhost:3000/api/auth/2fa/verify", {
+          method: "POST",
+          body: JSON.stringify({ code: "123456", enable: false }),
+        }),
+      );
+    mockAuth.mockResolvedValue({ user: { email: "test@example.com", id: "usr_1" } });
+
+    mockVerifyTwoFactorToken.mockResolvedValueOnce(false);
+    expect((await disable()).status).toBe(403);
+    expect(mockSetTwoFactorEnabled).not.toHaveBeenCalled();
+
+    mockVerifyTwoFactorToken.mockResolvedValueOnce(true);
+    expect((await disable()).status).toBe(200);
+    expect(mockSetTwoFactorEnabled).toHaveBeenCalledWith("usr_1", false);
+  });
 });

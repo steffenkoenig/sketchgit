@@ -13,7 +13,10 @@ const nextConfig = {
 	// P026 – Produce a minimal self-contained build artefact for the Docker
 	// runner stage. next build outputs .next/standalone/ with only the files
 	// required at runtime plus a trimmed node_modules copy.
-	output: 'standalone',
+	// Not on Vercel: it packages the build through its own adapter, with which
+	// Next does not write .next/next-server.js.nft.json. The standalone step
+	// still reads that file, so the build would fail with ENOENT.
+	output: process.env.VERCEL ? undefined : 'standalone',
 
 	// fabric/node (used by the canvas export renderer) pulls in jsdom and
 	// the native node-canvas bindings.  Marking them as server externals tells

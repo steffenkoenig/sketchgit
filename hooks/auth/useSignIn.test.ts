@@ -162,6 +162,45 @@ describe('useSignIn', () => {
     expect(result.current.error).toBe('translated_auth.signIn.invalid2faCode');
   });
 
+  it('requests a new 2FA code without submitting the old one', async () => {
+    (signIn as any).mockResolvedValue({ error: 'CredentialsSignin', code: '2FA_REQUIRED' });
+    const { result } = renderHook(() => useSignIn());
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as any);
+    });
+    act(() => result.current.setCode('123456'));
+
+    await act(async () => {
+      await result.current.handleResendCode();
+    });
+
+    expect((signIn as any).mock.calls[1][1]).not.toHaveProperty('code');
+    expect(result.current.code).toBe('');
+    expect(result.current.notice).toBe('translated_auth.signIn.codeResent');
+  });
+
+  it.each([
+    ['2FA_LOCKED', 'twoFactorLocked'],
+    ['2FA_EMAIL_FAILED', 'twoFactorEmailFailed'],
+  ])('explains %s', async (code, message) => {
+    (signIn as any).mockResolvedValue({ error: 'CredentialsSignin', code });
+    const { result } = renderHook(() => useSignIn());
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as any);
+    });
+    expect(result.current.error).toBe(`translated_auth.signIn.${message}`);
+  });
+
+  it('stays usable when signIn throws, as it does on a rate-limited response', async () => {
+    (signIn as any).mockRejectedValueOnce(new TypeError('Invalid URL'));
+    const { result } = renderHook(() => useSignIn());
+    await act(async () => {
+      await result.current.handleSubmit({ preventDefault: vi.fn() } as any);
+    });
+    expect(result.current.loading).toBe(false);
+    expect(result.current.error).toBe('translated_auth.signIn.tryAgainLater');
+  });
+
   it('handles github sign in', async () => {
     const { result } = renderHook(() => useSignIn());
 
