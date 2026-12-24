@@ -8,7 +8,7 @@
  * pattern as MembersModal.
  */
 
-import React, { useState, useCallback, useEffect } from "react";
+import { useState, useCallback, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { openModal, closeModal } from "@/lib/sketchgit/ui/modals";
 

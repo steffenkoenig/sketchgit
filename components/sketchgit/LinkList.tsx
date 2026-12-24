@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslations } from "next-intl";
 import type { ShareLinkSummary, TFunction } from "./shareModalTypes";
 import { LinkItem } from "./LinkItem";

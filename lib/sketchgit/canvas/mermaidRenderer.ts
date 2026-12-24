@@ -17,6 +17,13 @@ async function ensureMermaidInit(theme: 'dark' | 'default'): Promise<void> {
   mermaid.initialize({
     startOnLoad: false,
     theme,
+    // mermaid 12 changed its defaults: ELK instead of dagre, the "neo" look, and
+    // nodes at least 120px wide with labels wrapped at 120px. Keep the previous
+    // values, so editing an existing diagram does not re-lay it out.
+    layout: 'dagre',
+    look: 'classic',
+    flowchart: { minNodeWidth: 0, wrappingWidth: 200 },
+    state: { minNodeWidth: 0, wrappingWidth: 200 },
     fontFamily: 'Fira Code, monospace',
     securityLevel: 'strict',
   });

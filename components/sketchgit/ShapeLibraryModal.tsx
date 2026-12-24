@@ -12,7 +12,7 @@
  *    button appear at the top.
  */
 
-import React, { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { openModal, closeModal } from "@/lib/sketchgit/ui/modals";
 import type { SketchGitCall } from "@/components/sketchgit/types";
