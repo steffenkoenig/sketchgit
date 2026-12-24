@@ -45,6 +45,13 @@ describe("content that stays as it is", () => {
     expect(await centrePixel(json)).toEqual([255, 0, 0, 255]);
   });
 
+  it("keeps a background colour and ignores anything else in its place", async () => {
+    expect(await centrePixel({ objects: [], background: "rgba(255, 0, 0, 1)" })).toEqual([255, 0, 0, 255]);
+    expect(await renderToSVG({ objects: [], background: "#0a0a0f" })).toContain('fill="#0a0a0f"');
+    expect(await renderToSVG({ objects: [], background: 'a "quoted" text' })).not.toContain("quoted");
+    expect(await renderToSVG({ objects: [], overlay: { type: "linear", id: "custom-id" } })).not.toContain("custom-id");
+  });
+
   it("marks the place of an image it does not load", async () => {
     expect(await centrePixel({ objects: [image("https://example.com/a.png")] })).toEqual([229, 231, 235, 255]);
   });

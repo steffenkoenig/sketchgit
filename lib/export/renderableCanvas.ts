@@ -24,9 +24,10 @@ const MAX_TOTAL_IMAGE_PIXELS = 64_000_000;
 
 export class CanvasNotRenderableError extends Error {}
 
-const CANVAS_KEYS = [
-  "version", "objects", "background", "backgroundImage", "overlay", "overlayImage",
-] as const;
+const CANVAS_KEYS = ["version", "objects", "backgroundImage", "overlayImage"] as const;
+/** Plain colours, the only kind of background the editor sets. */
+const COLOR_KEYS = ["background", "overlay"] as const;
+const COLOR_RE = /^[\w#(),.%\s/+-]{1,100}$/;
 
 const SKIPPED_KEYS = new Set(["__proto__", "clipPath", "filters", "resizeFilter", "shadow"]);
 const IMAGE_URL_KEYS = new Set(["src", "source"]);
@@ -108,6 +109,10 @@ export function toRenderableCanvas(json: object): Json {
   for (const key of CANVAS_KEYS) {
     const value = (json as Json)[key];
     if (value !== undefined) clean[key] = cleanValue(value, 1, budget);
+  }
+  for (const key of COLOR_KEYS) {
+    const value = (json as Json)[key];
+    if (typeof value === "string" && COLOR_RE.test(value)) clean[key] = value;
   }
   return clean;
 }
