@@ -15,4 +15,6 @@ To enable it:
 1. Navigate to the **My Drawings** dashboard.
 2. Under **Security Settings**, click the **Enable 2FA** button.
 3. Enter the 6-digit verification code sent to your email to confirm.
-When enabled, you will be prompted to enter a verification code sent to your inbox each time you sign in with your email and password.
+When enabled, you will be prompted to enter a verification code sent to your inbox each time you sign in with your email and password. If the code does not arrive or has expired, choose **Send a new code**.
+
+To turn it off, click **Disable 2FA** and confirm with a code as well. After five wrong codes, wait 10 minutes before trying again.

@@ -323,7 +323,12 @@
       "verify": "\u00dcberpr\u00fcfen",
       "twoFactorTitle": "Zwei-Faktor-Authentifizierung",
       "twoFactorSubtitle": "Geben Sie den an Ihre E-Mail gesendeten Code ein",
-      "invalid2faCode": "Ung\u00fcltiger Best\u00e4tigungscode."
+      "invalid2faCode": "Ung\u00fcltiger oder abgelaufener Best\u00e4tigungscode.",
+      "twoFactorLocked": "Zu viele falsche Codes. Bitte versuchen Sie es in 10 Minuten erneut.",
+      "twoFactorEmailFailed": "Der Best\u00e4tigungscode konnte nicht gesendet werden. Bitte versuchen Sie es sp\u00e4ter erneut.",
+      "tryAgainLater": "Die Anmeldung ist gerade nicht m\u00f6glich. Bitte versuchen Sie es in einer Minute erneut.",
+      "resendCode": "Neuen Code senden",
+      "codeResent": "Ein neuer Code ist unterwegs."
     },
     "register": {
       "title": "Konto erstellen",
@@ -360,5 +365,23 @@
       "invalidToken": "Ung\u00fcltiger oder fehlender Reset-Token.",
       "requestNewLink": "Neuen Reset-Link anfordern"
     }
+  },
+  "twoFactorSettings": {
+    "heading": "Sicherheitseinstellungen",
+    "title": "Zwei-Faktor-Authentifizierung (2FA)",
+    "enabledDescription": "2FA ist f\u00fcr Ihr Konto aktiviert. Beim Anmelden m\u00fcssen Sie einen Code eingeben, der an Ihre E-Mail-Adresse gesendet wird.",
+    "disabledDescription": "Sch\u00fctzen Sie Ihr Konto zus\u00e4tzlich, indem beim Anmelden ein Best\u00e4tigungscode per E-Mail abgefragt wird.",
+    "enable": "2FA aktivieren",
+    "disable": "2FA deaktivieren",
+    "processing": "Wird verarbeitet\u2026",
+    "codeLabel": "Geben Sie den 6-stelligen Code aus der E-Mail ein",
+    "verifying": "\u00dcberpr\u00fcfung\u2026",
+    "verifyEnable": "Best\u00e4tigen & aktivieren",
+    "verifyDisable": "Best\u00e4tigen & deaktivieren",
+    "cancel": "Abbrechen",
+    "sendFailed": "Der Best\u00e4tigungscode konnte nicht gesendet werden. Bitte versuchen Sie es sp\u00e4ter erneut.",
+    "invalidCode": "Ung\u00fcltiger oder abgelaufener Best\u00e4tigungscode.",
+    "locked": "Zu viele Versuche. Bitte versuchen Sie es in einigen Minuten erneut.",
+    "networkError": "Netzwerkfehler. Bitte versuchen Sie es erneut."
   }
 }

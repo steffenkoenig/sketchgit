@@ -323,7 +323,12 @@
       "verify": "Verify",
       "twoFactorTitle": "Two-Factor Verification",
       "twoFactorSubtitle": "Enter the code sent to your email",
-      "invalid2faCode": "Invalid verification code."
+      "invalid2faCode": "Invalid or expired verification code.",
+      "twoFactorLocked": "Too many wrong codes. Please try again in 10 minutes.",
+      "twoFactorEmailFailed": "The verification code could not be sent. Please try again later.",
+      "tryAgainLater": "Sign-in is not possible right now. Please try again in a minute.",
+      "resendCode": "Send a new code",
+      "codeResent": "A new code is on its way."
     },
     "register": {
       "title": "Create your account",
@@ -360,5 +365,23 @@
       "invalidToken": "Invalid or missing reset token.",
       "requestNewLink": "Request a new reset link"
     }
+  },
+  "twoFactorSettings": {
+    "heading": "Security Settings",
+    "title": "Two-Factor Authentication (2FA)",
+    "enabledDescription": "2FA is currently enabled for your account. You will be required to enter a code sent to your email when signing in.",
+    "disabledDescription": "Add an extra layer of security to your account by requiring an email verification code when signing in.",
+    "enable": "Enable 2FA",
+    "disable": "Disable 2FA",
+    "processing": "Processing\u2026",
+    "codeLabel": "Enter the 6-digit code sent to your email",
+    "verifying": "Verifying\u2026",
+    "verifyEnable": "Verify & Enable",
+    "verifyDisable": "Verify & Disable",
+    "cancel": "Cancel",
+    "sendFailed": "The verification code could not be sent. Please try again later.",
+    "invalidCode": "Invalid or expired verification code.",
+    "locked": "Too many attempts. Please try again in a few minutes.",
+    "networkError": "Network error. Please try again."
   }
 }

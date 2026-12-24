@@ -17,5 +17,6 @@
 - **Missing Group Option:** The "Group" option will only appear if *multiple* objects are selected. The "Ungroup" option will only appear if exactly *one* group object is selected. Inform users to left-click or drag-select multiple objects first before right-clicking to access these options.
 
 ### Two-Factor Authentication (Milestone 2.0)
-- **Email Delivery Issues:** If users are not receiving 2FA codes, ensure the `RESEND_API_KEY` is correctly configured and the email provider is not bouncing messages. The emails contain a 6-digit code valid for 10 minutes.
+- **Email Delivery Issues:** If users are not receiving 2FA codes, ensure the `RESEND_API_KEY` is correctly configured and the email provider is not bouncing messages. The emails contain a 6-digit code valid for 10 minutes. Provider errors are logged as `[email] send failed`.
+- **"Too many wrong codes":** After five wrong codes no new code is sent until the last one expires (10 minutes at most). Requesting a new code does not reset the counter.
 - **Account Recovery:** Currently, if a user loses access to their email entirely, their account cannot be recovered automatically as SketchGit relies on the email address as the primary identity anchor for both password resets and 2FA.

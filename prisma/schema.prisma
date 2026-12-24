@@ -62,12 +62,13 @@ model VerificationToken {
   @@unique([identifier, token])
 }
 
+/// The pending e-mail 2FA code of an account: at most one per address.
 model TwoFactorToken {
-  identifier String
+  identifier String   @id
   token      String
   expires    DateTime
-
-  @@unique([identifier, token])
+  /// Guesses made so far. Carried over when a new code is sent, so requesting codes gives no extra guesses.
+  attempts   Int      @default(0)
 }
 
 // ─── Rooms ────────────────────────────────────────────────────────────────────

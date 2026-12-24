@@ -1,76 +1,57 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const mocks = vi.hoisted(() => ({
+  auth: vi.fn(),
+  getTwoFactorStatus: vi.fn(),
+  sendTwoFactorCode: vi.fn(),
+}));
+vi.mock("@/lib/auth", () => ({ auth: mocks.auth }));
+vi.mock("@/lib/db/userRepository", () => ({ getTwoFactorStatus: mocks.getTwoFactorStatus }));
+vi.mock("@/lib/server/twoFactor", () => ({ sendTwoFactorCode: mocks.sendTwoFactorCode }));
+
 import { POST } from "./route";
-import { vi, describe, it, expect, beforeEach } from "vitest";
 
-const mockSetTwoFactorEnabled = vi.fn();
-const mockCreateTwoFactorToken = vi.fn();
-const mockResend = vi.fn();
-const mockAuth = vi.fn();
-
-vi.mock("@/lib/auth", () => ({
-  auth: () => mockAuth(),
-}));
-
-vi.mock("@/lib/db/userRepository", () => ({
-  setTwoFactorEnabled: (...args: any[]) => mockSetTwoFactorEnabled(...args),
-  createTwoFactorToken: (...args: any[]) => mockCreateTwoFactorToken(...args),
-}));
-
-vi.mock("resend", () => {
-  return {
-    Resend: class {
-      emails = {
-        send: mockResend,
-      };
-    },
-  };
-});
+const post = (body: string) =>
+  POST(new NextRequest("http://localhost:3000/api/auth/2fa/enable", { method: "POST", body }));
 
 describe("POST /api/auth/2fa/enable", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    vi.resetAllMocks();
+    mocks.auth.mockResolvedValue({ user: { id: "usr_1", email: "test@example.com" } });
+    mocks.getTwoFactorStatus.mockResolvedValue(false);
+    mocks.sendTwoFactorCode.mockResolvedValue("sent");
   });
 
   it("returns 401 if unauthorized", async () => {
-    mockAuth.mockResolvedValueOnce(null);
-    const req = new Request("http://localhost:3000/api/auth/2fa/enable", {
-      method: "POST",
-      body: JSON.stringify({ enable: true }),
-    });
-
-    const res = await POST(req as any);
-    expect(res.status).toBe(401);
+    mocks.auth.mockResolvedValue(null);
+    expect((await post(JSON.stringify({ enable: true }))).status).toBe(401);
   });
 
-  it("disables 2FA if enable is false", async () => {
-    mockAuth.mockResolvedValueOnce({
-      user: { id: "usr_1", email: "test@example.com" },
-    });
-    const req = new Request("http://localhost:3000/api/auth/2fa/enable", {
-      method: "POST",
-      body: JSON.stringify({ enable: false }),
-    });
-
-    const res = await POST(req as any);
-    expect(res.status).toBe(200);
-    expect(mockSetTwoFactorEnabled).toHaveBeenCalledWith("usr_1", false);
+  it("rejects malformed bodies", async () => {
+    expect((await post("nope")).status).toBe(400);
+    expect((await post(JSON.stringify({ enable: "yes" }))).status).toBe(422);
   });
 
-  it("creates token and sends email if enable is true", async () => {
-    process.env.RESEND_API_KEY = "mock_key";
-    process.env.EMAIL_FROM = "test@example.com";
-    mockAuth.mockResolvedValueOnce({
-      user: { id: "usr_1", email: "test@example.com" },
-    });
-    mockCreateTwoFactorToken.mockResolvedValueOnce("123456");
-
-    const req = new Request("http://localhost:3000/api/auth/2fa/enable", {
-      method: "POST",
-      body: JSON.stringify({ enable: true }),
-    });
-
-    const res = await POST(req as any);
+  it.each([true, false])("sends a code to confirm the change to enable=%s", async (enable) => {
+    mocks.getTwoFactorStatus.mockResolvedValue(!enable);
+    const res = await post(JSON.stringify({ enable }));
     expect(res.status).toBe(200);
-    expect(mockCreateTwoFactorToken).toHaveBeenCalledWith("test@example.com");
-    expect(mockResend).toHaveBeenCalled();
+    expect(await res.json()).toMatchObject({ codeSent: true });
+    expect(mocks.sendTwoFactorCode).toHaveBeenCalledWith("test@example.com");
+  });
+
+  it("sends nothing when the setting already has the requested value", async () => {
+    const res = await post(JSON.stringify({ enable: false }));
+    expect(await res.json()).toMatchObject({ codeSent: false });
+    expect(mocks.sendTwoFactorCode).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["locked", 429],
+    ["failed", 500],
+  ])("maps a %s code to %i", async (result, status) => {
+    mocks.sendTwoFactorCode.mockResolvedValue(result);
+    expect((await post(JSON.stringify({ enable: true }))).status).toBe(status);
   });
 });

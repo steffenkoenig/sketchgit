@@ -1,10 +1,17 @@
+/**
+ * POST /api/auth/2fa/enable
+ *
+ * Starts turning e-mail 2FA on or off: sends a code to the account's address.
+ * The change itself happens in /api/auth/2fa/verify. Turning 2FA off needs a code
+ * too, otherwise a stolen session would be enough to remove the second factor.
+ */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { createTwoFactorToken, setTwoFactorEnabled } from "@/lib/db/userRepository";
+import { getTwoFactorStatus } from "@/lib/db/userRepository";
 import { auth } from "@/lib/auth";
-import { sendEmail } from "@/lib/server/email";
+import { sendTwoFactorCode } from "@/lib/server/twoFactor";
 
 const Schema = z.object({
   enable: z.boolean(),
@@ -23,28 +30,16 @@ export async function POST(req: NextRequest) {
   const v = validate(Schema, body);
   if (!v.success) return v.response;
 
-  const { enable } = v.data;
-
-  if (!enable) {
-    // Disabling 2FA doesn't require email verification for now based on requirements,
-    // just turn it off.
-    await setTwoFactorEnabled(session.user.id, false);
-    return NextResponse.json({ message: "2FA disabled successfully." });
+  if ((await getTwoFactorStatus(session.user.id)) === v.data.enable) {
+    return NextResponse.json({ message: "Nothing to change.", codeSent: false });
   }
 
-  // Generate a token and send an email
-  const token = await createTwoFactorToken(session.user.email);
-
-  const result = await sendEmail({
-    to: session.user.email,
-    subject: "Your SketchGit 2FA Verification Code",
-    html: `<p>Your Two-Factor Authentication code is:</p>
-<h2>${token}</h2>
-<p>This code is valid for 10 minutes. If you did not request this, you can safely ignore this email.</p>`,
-  });
-  if (!result.sent && result.reason === "error") {
+  const result = await sendTwoFactorCode(session.user.email);
+  if (result === "locked") {
+    return apiError(ApiErrorCode.RATE_LIMITED, "Too many wrong codes. Please try again later.", 429);
+  }
+  if (result === "failed") {
     return apiError(ApiErrorCode.INTERNAL_ERROR, "Failed to send 2FA email.", 500);
   }
-
-  return NextResponse.json({ message: "Verification code sent." });
+  return NextResponse.json({ message: "Verification code sent.", codeSent: true });
 }

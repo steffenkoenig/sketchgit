@@ -42,13 +42,18 @@ export async function sendEmail(input: SendEmailInput): Promise<SendEmailResult>
   try {
     const { Resend } = await import("resend");
     const resend = new Resend(process.env.RESEND_API_KEY);
-    await resend.emails.send({
+    // The SDK reports API failures (bad key, unverified domain, quota) in `error` instead of throwing.
+    const { error } = await resend.emails.send({
       from: process.env.EMAIL_FROM!,
       to: input.to,
       subject: input.subject,
       html: input.html,
       text: input.text ?? input.html.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim(),
     });
+    if (error) {
+      console.error("[email] send failed", error);
+      return { sent: false, reason: "error" };
+    }
     return { sent: true };
   } catch (err) {
     console.error("[email] send failed", err);
