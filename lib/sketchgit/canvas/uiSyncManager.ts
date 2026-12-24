@@ -1,7 +1,7 @@
 
 
 import { CanvasEngine } from './canvasEngine';
-import { FabricObject, Pattern } from 'fabric';
+import { FabricObject, Pattern, type Group } from 'fabric';
 
 interface ArrowGroupExt extends FabricObject {
   _isArrow?: boolean;
@@ -61,7 +61,11 @@ export class UISyncManager {
   }
 
   private syncStrokeWidth(o: FabricObject): void {
-    const sw = (o.get('strokeWidth') as number) ?? 1.5;
+    // An arrow is a group: its lines have the width, the group itself has 0.
+    const styled = (o as ArrowGroupExt)._isArrow ? (o as Group).getObjects?.()[0] ?? o : o;
+    const sw = (styled.get('strokeWidth') as number | undefined) ?? 1.5;
+    // Images and other groups have no stroke. Taking over their 0 would make the next strokes invisible.
+    if (sw === 0) return;
     this.engine.strokeWidth = sw;
     ['sz1', 'sz3', 'sz5'].forEach((id) => {
       const el = document.getElementById(id);
