@@ -2,7 +2,6 @@
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RenameRoomButton } from './RenameRoomButton';
-import React from 'react';
 
 describe('RenameRoomButton', () => {
   const mockReload = vi.fn();

@@ -8,7 +8,7 @@
  * a client-side gate duplicating that check.
  */
 
-import React, { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback } from "react";
 import { useTranslations } from "next-intl";
 
 type MemberRole = "OWNER" | "EDITOR" | "COMMITTER" | "VIEWER";

@@ -1,4 +1,3 @@
-import React from "react";
 import { useTranslations } from "next-intl";
 import type { ShareScope, SharePermission, TFunction } from "./shareModalTypes";
 import { SettingsInputs } from "./ShareFormSettings";

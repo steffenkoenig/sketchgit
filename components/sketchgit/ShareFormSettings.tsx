@@ -1,4 +1,3 @@
-import React from "react";
 import type { ShareScope, SharePermission, TFunction } from "./shareModalTypes";
 
 type SettingsInputsProps = {

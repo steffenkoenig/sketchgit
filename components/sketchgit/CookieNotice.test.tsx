@@ -2,7 +2,6 @@
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CookieNotice } from './CookieNotice';
-import React from 'react';
 
 // Mock next-intl useTranslations
 vi.mock('next-intl', () => ({

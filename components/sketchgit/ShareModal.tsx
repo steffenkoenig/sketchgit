@@ -1,5 +1,4 @@
 "use client";
-import React from "react";
 import { useTranslations } from "next-intl";
 import type { ShareModalProps, TFunction } from "./shareModalTypes";
 import { useShareModal } from "./useShareModal";
