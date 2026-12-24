@@ -1,5 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
+const baseURL = process.env.E2E_BASE_URL ?? 'http://localhost:3000';
+
 export default defineConfig({
   testDir: 'e2e',
   fullyParallel: true,
@@ -8,7 +10,15 @@ export default defineConfig({
   workers: process.env.CI ? 2 : undefined,
   reporter: [['html', { open: 'never' }]],
   use: {
-    baseURL: process.env.E2E_BASE_URL ?? 'http://localhost:3000',
+    baseURL,
+    // Start as a returning visitor: on a first visit a dialog asks for a name and covers the page.
+    storageState: {
+      cookies: [],
+      origins: [{
+        origin: new URL(baseURL).origin,
+        localStorage: [{ name: 'sketchgit_prefs', value: JSON.stringify({ name: 'E2E', color: '#7c6eff' }) }],
+      }],
+    },
     trace: 'on-first-retry',
   },
   // P087 – snapshots must be generated in the same environment they're compared
