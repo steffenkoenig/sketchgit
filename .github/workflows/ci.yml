@@ -230,7 +230,7 @@ jobs:
           name: visual-report
           path: playwright-report/
 
-  # ─── P045: Verify the Dockerfile builds successfully ─────────────────────────
+  # ─── P045: Verify that the Docker image builds and starts ───────────────────────────────────────────
   docker-build:
     name: Verify Docker build
     runs-on: ubuntu-latest
@@ -249,11 +249,27 @@ jobs:
         with:
           context: .
           push: false
+          load: true
           tags: sketchgit:ci-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           build-args: |
             DATABASE_URL=postgresql://dummy:dummy@localhost:5432/dummy
+
+      # Runs the same command as docker-compose.yml and the Kubernetes manifests.
+      # npm is offline, so a package missing from the image is an error here.
+      - name: Start the image with an empty database
+        run: |
+          docker network create smoke
+          docker run -d --name smoke-db --network smoke -e POSTGRES_PASSWORD=postgres postgres:16-alpine
+          for _ in $(seq 30); do docker exec smoke-db pg_isready -h localhost -U postgres && break; sleep 1; done
+          docker run -d --name smoke-app --network smoke -p 3000:3000 -e npm_config_offline=true \
+            -e DATABASE_URL=postgresql://postgres:postgres@smoke-db:5432/postgres \
+            -e AUTH_SECRET=ci-test-secret-do-not-use-in-production-padding -e NEXTAUTH_URL=http://localhost:3000 \
+            "sketchgit:ci-${{ github.sha }}" sh -c "npx prisma migrate deploy && node_modules/.bin/tsx server.ts"
+          for _ in $(seq 60); do curl -sf http://localhost:3000/api/ready && exit 0; sleep 1; done
+          docker logs smoke-app
+          exit 1
 
   # ─── P045: Scan Docker image and npm deps for CVEs ───────────────────────────
   trivy-scan:

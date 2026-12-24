@@ -115,7 +115,7 @@ services:
       DATABASE_POOL_SIZE: "2"
       NEXTAUTH_URL: http://localhost:3000
       # IMPORTANT: Replace with a real secret generated via: openssl rand -base64 32
-      AUTH_SECRET: dev-secret-change-in-production
+      AUTH_SECRET: dev-secret-change-in-production-at-least-32-characters
       NODE_ENV: production
       # P012: Redis URL for horizontal scalability (optional – remove to run single-instance)
       REDIS_URL: redis://redis:6379
