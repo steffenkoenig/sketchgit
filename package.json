@@ -109,6 +109,10 @@
     "vitest": "^5.1.2"
   },
   "overrides": {
-    "@swc/helpers": "^0.5.19"
+    "@swc/helpers": "^0.5.19",
+    "fabric": {
+      "jsdom": "~27.4.0"
+    },
+    "gaxios": "^7.1.4"
   }
 }
