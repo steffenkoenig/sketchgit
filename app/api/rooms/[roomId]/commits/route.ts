@@ -18,7 +18,6 @@ import {
 import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
 import { validateCommitMessage } from "@/lib/server/commitValidation";
 import { WsCommitSchema } from "@/lib/api/wsSchemas";
-import { createRoomSnapshotCache } from "@/lib/cache/roomSnapshotCache";
 import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "@/lib/server/roomPasswordCookie";
 
 export const CommitsQuerySchema = z.object({
@@ -37,9 +36,6 @@ export const CommitRequestSchema = WsCommitSchema.extend({
   senderName: z.string().max(100).optional(),
   senderColor: z.string().max(20).optional(),
 });
-
-// Snapshot cache shared with server.ts (module singleton)
-const roomCache = createRoomSnapshotCache();
 
 export async function GET(
   req: NextRequest,
@@ -191,10 +187,8 @@ export async function POST(
     message: commit.message,
   }).catch(() => {});
 
-  // P030 – invalidate snapshot cache so next WS connection gets fresh state
-  roomCache.invalidate(roomId);
-
-  // Broadcast to other room members via WebSocket
+  // Broadcast to other room members via WebSocket. This also makes server.ts
+  // drop its cached snapshot of the room (P030).
   broadcastToRoom(
     roomId,
     {

@@ -104,6 +104,7 @@ export class CollaborationCoordinator {
       this.myName = n;
       // Persist so the name modal is skipped on the next visit.
       savePreferences({ name: n, color: this.myColor });
+      ws.setIdentity(this.myName, this.myColor);
       if (ws.isConnected()) {
         collab.sendProfile(this.myName, this.myColor);
       }

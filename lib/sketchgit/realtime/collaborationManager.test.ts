@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { WsProfileSchema } from '../../api/wsSchemas';
 import { CollaborationManager, CollabCallbacks } from './collaborationManager';
 import type { WsClient } from './wsClient';
 import type { WsMessage, ConnectionStatus } from '../types';
@@ -138,6 +139,9 @@ describe('CollaborationManager – message handling', () => {
       expect.stringContaining('/profile'),
       expect.objectContaining({ method: 'POST' }),
     );
+    const [, request] = mockFetch.mock.calls.find(([url]) => String(url).endsWith('/profile'))!;
+    const body: unknown = JSON.parse((request as { body: string }).body);
+    expect(WsProfileSchema.safeParse(body).error).toBeUndefined();
   });
 
   it('welcome: keeps currentRoomId when roomId is absent from message', () => {
