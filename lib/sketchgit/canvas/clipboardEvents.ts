@@ -3,6 +3,7 @@
  * the browser works as well as the keys, no permission is needed, and objects can be pasted into
  * another room.
  */
+import { isImage } from './images';
 import { CLIPBOARD_TYPE, pasteOffset, readCopiedObjects, type Box, type CopiedObjects, type Point } from './copies';
 
 export interface ClipboardCanvas {
@@ -10,6 +11,7 @@ export interface ClipboardCanvas {
   copySelection(): CopiedObjects | null;
   deleteSelection(): void;
   addCopies(objects: Record<string, unknown>[], by: Point): Promise<void>;
+  insertImages(files: File[]): Promise<void>;
   /** The visible part of the canvas. */
   getView(): Box;
 }
@@ -45,6 +47,12 @@ export function listenToClipboard(canvas: ClipboardCanvas): () => void {
 
   const onPaste = (event: ClipboardEvent) => {
     if (!event.clipboardData || isForPage(event) || isViewer()) return;
+    const images = [...event.clipboardData.files].filter(isImage);
+    if (images.length > 0) {
+      event.preventDefault();
+      void canvas.insertImages(images);
+      return;
+    }
     const text = event.clipboardData.getData(CLIPBOARD_TYPE);
     const copied = readCopiedObjects(text);
     if (!copied) return;

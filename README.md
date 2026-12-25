@@ -144,6 +144,7 @@ Migrations are applied automatically on container startup.
 | `-` | Zoom out |
 | `0` | Reset zoom |
 | `Ctrl+C` / `Ctrl+X` / `Ctrl+V` | Copy, cut and paste objects, also into another room |
+| `Ctrl+V` with a picture, or drop a picture | Insert it into the drawing |
 | `Ctrl+D` | Duplicate the selected objects |
 | `Ctrl+A` | Select everything |
 | `Ctrl+Z` | Undo |
