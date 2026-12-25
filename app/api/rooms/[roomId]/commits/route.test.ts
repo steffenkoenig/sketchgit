@@ -28,6 +28,8 @@ vi.mock('@/lib/db/roomRepository', async (importOriginal) => {
     ...mod,
     checkRoomAccess: vi.fn(),
     saveCommitWithDelta: vi.fn(),
+    ensureRoom: vi.fn(),
+    resolveRoomId: vi.fn(async (id: string) => id),
     appendRoomEvent: vi.fn(),
   };
 });
@@ -44,7 +46,7 @@ import { GET, POST } from './route';
 import { prisma } from '@/lib/db/prisma';
 import { auth } from '@/lib/auth';
 import { getAuthSession } from '@/lib/authTypes';
-import { checkRoomAccess, saveCommitWithDelta, appendRoomEvent } from '@/lib/db/roomRepository';
+import { checkRoomAccess, saveCommitWithDelta, appendRoomEvent, ensureRoom, resolveRoomId } from '@/lib/db/roomRepository';
 import { broadcastToRoom } from '@/lib/server/wsRoomBroadcaster';
 import { validateCommitMessage } from '@/lib/server/commitValidation';
 import { makeRoom } from '@/lib/test/factories';
@@ -318,6 +320,35 @@ describe('POST /api/rooms/[roomId]/commits', () => {
     expect(res.status).toBe(201);
     const json = await res.json() as { sha: string };
     expect(json.sha).toBe('abc12345');
+  });
+
+  it('creates the room before it saves the first commit', async () => {
+    vi.mocked(resolveRoomId).mockResolvedValueOnce(null);
+    const res = await POST(makePostRequest('room_1', VALID_BODY), { params });
+    expect(res.status).toBe(201);
+    expect(ensureRoom).toHaveBeenCalledWith('room_1', 'usr_1');
+    expect(vi.mocked(ensureRoom).mock.invocationCallOrder[0])
+      .toBeLessThan(mockSaveCommitWithDelta.mock.invocationCallOrder[0]);
+  });
+
+  it('does not create a room when access is denied', async () => {
+    mockCheckRoomAccess.mockResolvedValue({ allowed: false, reason: 'NOT_A_MEMBER' });
+    await POST(makePostRequest('room_1', VALID_BODY), { params });
+    expect(ensureRoom).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for an unknown room whose id no client would create', async () => {
+    vi.mocked(resolveRoomId).mockResolvedValueOnce(null);
+    const id = 'x'.repeat(41);
+    const res = await POST(makePostRequest(id, VALID_BODY), { params: Promise.resolve({ roomId: id }) });
+    expect(res.status).toBe(404);
+    expect(ensureRoom).not.toHaveBeenCalled();
+  });
+
+  it('accepts the slug of a room', async () => {
+    vi.mocked(resolveRoomId).mockResolvedValueOnce('room_1');
+    await POST(makePostRequest('my-slug', VALID_BODY), { params: Promise.resolve({ roomId: 'my-slug' }) });
+    expect(mockSaveCommitWithDelta.mock.calls[0][0]).toBe('room_1');
   });
 
   it('persists the commit via saveCommitWithDelta', async () => {

@@ -1,9 +1,10 @@
 import { CollaborationManager } from './realtime/collaborationManager';
 import { WsClient } from './realtime/wsClient';
 import { GitModel } from './git/gitModel';
+import { dropReplacedBeginning, receiveCommit, showNewerVersion } from './git/incomingCommit';
+import { showToast } from './ui/toast';
 import { CanvasEngine } from './canvas/canvasEngine';
 import { TimelineCoordinator } from './coordinators/timelineCoordinator';
-import { Commit } from './types';
 import { savePreferences, setBranchInUrl } from './userPreferences';
 import { getQueuedActions } from './offline/offlineDb';
 import { isOnline, onNetworkStatusChange } from './offline/networkStatus';
@@ -52,28 +53,33 @@ function applyGitStateToModels(
   getCanvas: () => CanvasEngine,
   ws: WsClient
 ) {
+  const shaOnScreen = git.detached ?? git.branches[git.HEAD];
+  const versionOnScreen = git.commits[shaOnScreen]?.canvas;
   Object.assign(git.commits, state.commits);
   Object.assign(git.branches, state.branches);
   if (state.HEAD) git.HEAD = state.HEAD;
   git.detached = state.detached ?? null;
-  const headSha = git.detached ?? git.branches[git.HEAD];
-  const c = git.commits[headSha];
-  if (c) getCanvas().loadCanvasData(c.canvas);
+  dropReplacedBeginning(git, shaOnScreen);
 
-  const preferredBranch =
-    collab.getBranchFromUrl() || (startupPrefs?.lastBranchName ?? '');
-  if (
-    preferredBranch &&
-    state.branches[preferredBranch] !== undefined &&
-    preferredBranch !== git.HEAD
-  ) {
-    git.checkout(preferredBranch);
-    const branchSha = git.branches[preferredBranch];
-    const branchCommit = git.commits[branchSha];
-    if (branchCommit) getCanvas().loadCanvasData(branchCommit.canvas);
-    getCanvas().clearDirty();
+  const preferredBranch = collab.getBranchFromUrl() || (startupPrefs?.lastBranchName ?? '');
+  const isOtherBranch =
+    preferredBranch !== '' && state.branches[preferredBranch] !== undefined && preferredBranch !== git.HEAD;
+  if (isOtherBranch) git.checkout(preferredBranch);
+
+  // Keep what the user drew while the room was loading or the connection was down. Where both changed
+  // the same thing, the room wins.
+  const commit = git.commits[git.detached ?? git.branches[isOtherBranch ? preferredBranch : git.HEAD]];
+  const canvas = getCanvas();
+  const hadUnsavedChanges = canvas.isDirty;
+  if (commit) {
+    const isKept = showNewerVersion(canvas, versionOnScreen, commit.canvas);
+    if (!isKept) canvas.loadCanvasData(commit.canvas);
+    if (!isKept || !hadUnsavedChanges) canvas.clearDirty();
+  }
+
+  if (isOtherBranch) {
     setBranchInUrl(preferredBranch);
-    collab.sendProfile(ws.name, ws.color, preferredBranch, branchSha ?? null);
+    collab.sendProfile(ws.name, ws.color, preferredBranch, git.branches[preferredBranch] ?? null);
   }
 }
 
@@ -98,8 +104,10 @@ export function setupCollaborationManager(
       detached: git.detached,
     }),
     applyGitState: (state) => applyGitStateToModels(state, git, collab, startupPrefs, getCanvas, ws),
-    receiveCommit: (sha, commit) => {
-      git.commits[sha] = commit as Commit;
+    receiveCommit: (sha, commit, isLive) => {
+      if (!receiveCommit(git, getCanvas(), sha, commit, isLive)) {
+        showToast('⚠ Somebody saved changes that conflict with yours. Commit yours on a new branch.', true);
+      }
     },
     applyBranchUpdate: (branch, headSha) => {
       git.branches[branch] = headSha;
@@ -147,7 +155,11 @@ export function setupCollaborationManager(
   // P092 – also react to raw browser online/offline transitions so the
   // badge appears the instant connectivity drops, even before the user has
   // made an edit that would otherwise trigger onOfflineQueueChanged.
-  onNetworkStatusChange(() => void updateOfflineBadge(collab.currentRoomId));
+  onNetworkStatusChange(() => {
+    void updateOfflineBadge(collab.currentRoomId);
+    // With a live connection the welcome message does this.
+    if (isOnline() && ws.isPolling()) void collab.syncOfflineQueue();
+  });
 
   return collab;
 }
