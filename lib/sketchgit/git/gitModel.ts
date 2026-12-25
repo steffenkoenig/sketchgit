@@ -130,7 +130,7 @@ export class GitModel {
     if (targetSHA === sourceSHA) { this.onError('Already up to date'); return null; }
 
     const lcaSHA = findLCA(targetSHA, sourceSHA, this.commits);
-    const baseData = lcaSHA
+    const baseData = lcaSHA && this.commits[lcaSHA]
       ? this.commits[lcaSHA].canvas
       : JSON.stringify({ version: '5.3.1', objects: [], background: DARK_BACKGROUND });
     const oursData = this.commits[targetSHA].canvas;

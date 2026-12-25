@@ -44,6 +44,11 @@ export function findLCA(
   return null;
 }
 
+/** True when `sha` is `ancestor` or builds on it. */
+export function buildsOn(sha: string, ancestor: string, commits: Record<string, Commit>): boolean {
+  return findLCA(sha, ancestor, commits) === ancestor;
+}
+
 // ─── Object labelling ────────────────────────────────────────────────────────
 
 const OBJ_TYPE_LABELS: Record<string, string> = {

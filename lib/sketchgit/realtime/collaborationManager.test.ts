@@ -300,7 +300,7 @@ describe('CollaborationManager – message handling', () => {
   // P053 – branch-update
   it('branch-update (isRollback=true): calls applyBranchUpdate + renderTimeline + updateUI', () => {
     send(ws, { type: 'branch-update', branch: 'main', headSha: 'sha_old', isRollback: true } as WsMessage);
-    expect(cb.applyBranchUpdate).toHaveBeenCalledWith('main', 'sha_old');
+    expect(cb.applyBranchUpdate).toHaveBeenCalledWith('main', 'sha_old', true);
     expect(cb.renderTimeline).toHaveBeenCalled();
     expect(cb.updateUI).toHaveBeenCalled();
   });
@@ -439,6 +439,32 @@ describe('CollaborationManager – without a live connection', () => {
     const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
     expect(url).toBe('/api/rooms/room-1/commits');
     expect(JSON.parse(init.body as string)).toMatchObject({ clientId: expect.stringMatching(/.+/), sha: 'sha2' });
+  });
+
+  it('saves a rollback, but no other branch event', () => {
+    collab.sendBranchUpdate('main', 'sha1', { isRollback: false });
+    expect(mockFetch).not.toHaveBeenCalled();
+    collab.sendBranchUpdate('main', 'sha1', { isRollback: true });
+    expect(mockFetch.mock.calls[0][0]).toBe('/api/rooms/room-1/branch');
+  });
+
+  it('lets the app combine both versions when somebody else was faster', async () => {
+    const combineWithRoom = vi.fn();
+    collab = new CollaborationManager(ws as unknown as WsClient, { ...cb, combineWithRoom });
+    const branchHead = { sha: 'theirs', branch: 'main', message: 'x', canvas: '{}' };
+    mockFetch.mockResolvedValueOnce({ ok: true, status: 201, json: async () => ({ sha: 'sha2', branchHead }) });
+    collab.sendCommit('sha2', COMMIT as never);
+    await vi.waitFor(() => expect(combineWithRoom).toHaveBeenCalledWith('sha2', branchHead, false));
+  });
+
+  it('takes only a branch the client did not move itself back to an earlier commit', () => {
+    cb.getGitState.mockReturnValue({
+      commits: { sha1: { parents: [] }, sha2: { parents: ['sha1'] } }, branches: { main: 'sha2' }, HEAD: 'main', detached: null,
+    });
+    ws.onStatusChange!('reconnecting');
+    const { isRollback } = ws.startPolling.mock.calls[0][0];
+    expect([isRollback('main', 'sha2', 'sha1'), isRollback('main', 'sha1', 'sha2'), isRollback('main', 'sha3', 'sha1')])
+      .toEqual([true, false, false]);
   });
 
   it('says so when the server refuses a commit', async () => {

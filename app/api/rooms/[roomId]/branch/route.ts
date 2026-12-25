@@ -13,7 +13,7 @@ import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { broadcastToRoom, updateWsClientState, schedulePresenceBroadcast } from "@/lib/server/wsRoomBroadcaster";
 import { WsBranchUpdateSchema } from "@/lib/api/wsSchemas";
-import { checkRoomAccess, appendRoomEvent } from "@/lib/db/roomRepository";
+import { checkRoomAccess, appendRoomEvent, rollbackBranch } from "@/lib/db/roomRepository";
 import { auth } from "@/lib/auth";
 import { getAuthSession } from "@/lib/authTypes";
 import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "@/lib/server/roomPasswordCookie";
@@ -53,6 +53,10 @@ export async function POST(
   }
   if (access.role === "VIEWER") {
     return apiError(ApiErrorCode.FORBIDDEN, "Read-only access", 403);
+  }
+
+  if (isRollback && branch && !(await rollbackBranch(roomId, branch, headSha))) {
+    return apiError(ApiErrorCode.VALIDATION_ERROR, "The room has no such branch or commit", 422);
   }
 
   // P079 – update the WS client's branch position for presence accuracy

@@ -400,7 +400,7 @@ describe('WsClient._buildUrl NEXT_PUBLIC_WS_URL override', () => {
 
 // ─── Polling fallback integration ────────────────────────────────────────────
 
-const POLLING = { isKnown: () => false, loadRoom: false };
+const POLLING = { isKnown: () => false, isRollback: () => false, loadRoom: false };
 
 describe('WsClient polling fallback', () => {
   let polling: ReturnType<typeof makePollingMock>;

@@ -5,9 +5,15 @@
 
 import type { Commit } from '../types';
 import type { GitModel } from './gitModel';
-import { threeWayMerge } from './mergeEngine';
+import { buildsOn, findLCA, threeWayMerge } from './mergeEngine';
 
 type Repository = Pick<GitModel, 'commits' | 'branches' | 'HEAD' | 'detached'>;
+
+/** A commit as it arrives: without its sha and, over the live connection, without the time. */
+type ReceivedCommit = Partial<Commit> & Pick<Commit, 'branch' | 'message' | 'canvas'>;
+
+/** The commit the server has at the end of a branch. */
+export type BranchHead = ReceivedCommit & Pick<Commit, 'sha'>;
 
 interface DrawingOnScreen {
   readonly isDirty: boolean;
@@ -69,25 +75,91 @@ function continuesFrom(git: Repository, head: string, commit: Commit): boolean {
 export function receiveCommit(
   git: Repository, canvas: DrawingOnScreen, sha: string, data: unknown, isLive: boolean,
 ): boolean {
-  const received = data as Partial<Commit> & Pick<Commit, 'branch' | 'message' | 'canvas'>;
-  const parent = received.parent ?? null;
-  // The message carries neither the sha nor, when it comes from the live connection, the time.
-  const commit: Commit = {
-    ...received,
-    sha,
-    parent,
-    parents: received.parents ?? (parent ? [parent] : []),
-    ts: received.ts ?? Date.now(),
-    isMerge: received.isMerge ?? false,
-  };
+  const commit = addCommit(git, sha, data as ReceivedCommit);
   const head = git.branches[commit.branch];
-  const isNext = head === undefined || continuesFrom(git, head, commit);
-  git.commits[sha] = commit;
-  if (!isNext) return true;
-
-  const isOnScreen = git.detached === null && git.HEAD === commit.branch;
-  if (isOnScreen && !isLive && !showNewerVersion(canvas, git.commits[head]?.canvas, commit.canvas)) return false;
-  git.branches[commit.branch] = sha;
+  if (head !== undefined && !continuesFrom(git, head, commit)) return true;
+  if (!moveBranch(git, canvas, commit.branch, sha, isLive)) return false;
   dropReplacedBeginning(git, head);
   return true;
+}
+
+function addCommit(git: Repository, sha: string, data: ReceivedCommit): Commit {
+  const parent = data.parent ?? null;
+  const commit: Commit = {
+    ...data,
+    sha,
+    parent,
+    parents: data.parents ?? (parent ? [parent] : []),
+    ts: data.ts ?? Date.now(),
+    isMerge: data.isMerge ?? false,
+  };
+  git.commits[sha] = commit;
+  return commit;
+}
+
+/**
+ * Point a branch to another commit and show it.
+ * @param isLive – true when a live connection keeps the drawing on screen up to date
+ * @returns false when that commit is in conflict with uncommitted changes; the branch stays where it is then, so
+ *   that the user's next commit does not replace the other version
+ */
+export function moveBranch(
+  git: Repository, canvas: DrawingOnScreen, branch: string, sha: string, isLive: boolean,
+): boolean {
+  const commit = git.commits[sha];
+  const isOnScreen = git.detached === null && git.HEAD === branch;
+  const base = git.commits[git.branches[branch]]?.canvas;
+  if (commit && isOnScreen && !isLive && !showNewerVersion(canvas, base, commit.canvas)) return false;
+  git.branches[branch] = sha;
+  return true;
+}
+
+export interface Combined {
+  /** The commit to send, or null when there is nothing left to combine. */
+  sha: string | null;
+  /** Set when both changed the same thing: the user's version is on this branch now. */
+  ownBranch?: string;
+}
+
+/**
+ * The user's commit is saved, but somebody else moved its branch on first. Combine both versions in a
+ * merge commit. If both changed the same thing, the user's version goes to a branch of its own.
+ */
+export function combineWithRoom(
+  git: Repository & Pick<GitModel, 'generateSha'>, canvas: DrawingOnScreen, sha: string, head: BranchHead, isLive: boolean,
+): Combined {
+  const { branch } = head;
+  const tip = git.branches[branch];
+  if (git.commits[head.sha] === undefined) addCommit(git, head.sha, head);
+  if (buildsOn(tip, head.sha, git.commits)) return { sha: null };
+  if (buildsOn(head.sha, tip, git.commits)) {
+    moveBranch(git, canvas, branch, head.sha, isLive);
+    return { sha: null };
+  }
+
+  const ancestor = findLCA(tip, head.sha, git.commits) ?? git.commits[sha]?.parent ?? '';
+  const mine = git.commits[tip].canvas;
+  const merged = threeWayMerge(git.commits[ancestor]?.canvas ?? EMPTY_DRAWING, mine, head.canvas);
+  const next = git.generateSha();
+  if ('result' in merged) {
+    addCommit(git, next, {
+      branch, message: 'Combined changes',
+      canvas: merged.result, parent: tip, parents: [tip, head.sha], isMerge: true,
+    });
+    moveBranch(git, canvas, branch, next, isLive);
+    return { sha: next };
+  }
+
+  const ownBranch = freeBranchName(git, branch);
+  addCommit(git, next, { branch: ownBranch, message: `Own version of '${branch}'`, canvas: mine, parent: tip });
+  git.branches[ownBranch] = next;
+  git.branches[branch] = head.sha;
+  if (git.detached === null && git.HEAD === branch) git.HEAD = ownBranch;
+  return { sha: next, ownBranch };
+}
+
+function freeBranchName(git: Repository, branch: string): string {
+  let count = 2;
+  while (git.branches[`${branch}-${count}`] !== undefined) count++;
+  return `${branch}-${count}`;
 }

@@ -7,6 +7,9 @@ import { WsMessage, PresenceClient } from '../types';
 import { WsClient } from './wsClient';
 import { showToast } from '../ui/toast';
 import { layerOrderChanged } from '../git/canvasDelta';
+import { buildsOn } from '../git/mergeEngine';
+import type { Commit } from '../types';
+import type { BranchHead } from '../git/incomingCommit';
 import { logger } from '../logger';
 import { enqueueAction, type OfflineActionPath } from '../offline/offlineDb';
 import { isOnline } from '../offline/networkStatus';
@@ -44,7 +47,9 @@ export interface CollabCallbacks {
    * P053 – Apply a branch pointer update received from a peer (rollback relay).
    * Only called when `isRollback` is true in the branch-update message.
    */
-  applyBranchUpdate: (branch: string, headSha: string) => void;
+  applyBranchUpdate: (branch: string, headSha: string, isLive: boolean) => void;
+  /** Called when this client's commit was saved, but somebody else had moved the branch on before. */
+  combineWithRoom?: (sha: string, head: BranchHead, isLive: boolean) => void;
   /** P067 – Apply a remote object lock (visual indicator). */
   applyRemoteLock?: (clientId: string, objectIds: string[], color: string) => void;
   /** P067 – Clear a remote object lock. */
@@ -149,9 +154,10 @@ export class CollaborationManager {
    * failures for those event types should not interrupt the UX.
    */
   private _postEvent(path: string, body: Record<string, unknown>): void {
-    // Live events mean nothing before the welcome handshake. Commits must be saved in any case: a host
-    // without WebSockets never welcomes anybody.
-    if (!this.wsClientId && path !== 'commits') return;
+    // Live events mean nothing before the welcome handshake. Commits and rollbacks must be saved in any
+    // case: a host without WebSockets never welcomes anybody.
+    const mustBeSaved = path === 'commits' || body.isRollback === true;
+    if (!this.wsClientId && !mustBeSaved) return;
     const roomId = this.wsClientId ? this.currentRoomId : this.ws.room;
     const fullBody = { clientId: this.wsClientId ?? this.provisionalClientId, ...body };
     const queueable = OFFLINE_QUEUEABLE_PATHS.has(path as OfflineActionPath);
@@ -167,17 +173,25 @@ export class CollaborationManager {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(fullBody),
     }).then((res) => {
-      if (path === 'commits' && !res.ok) {
-        logger.warn(`[CollabManager] Commit rejected (${res.status})`);
-        showToast('⚠ The commit could not be saved on the server', true);
+      if (mustBeSaved && !res.ok) {
+        logger.warn(`[CollabManager] ${path} rejected (${res.status})`);
+        showToast(`⚠ The ${path === 'commits' ? 'commit' : 'rollback'} could not be saved on the server`, true);
       }
-    }).catch((err: unknown) => {
+      if (path === 'commits') void this.combineIfBehind(res);
+    }, (err: unknown) => {
       logger.warn(`[CollabManager] REST event failed (${path}): ${String(err)}`);
       // P092 – navigator.onLine can false-negative (report online on a dead
       // connection); a request that fails anyway is queued as a fallback so
       // draw/commit data isn't silently dropped on a flaky connection.
       if (queueable) void this._queueOfflineAction(roomId, path as OfflineActionPath, fullBody);
     });
+  }
+
+  /** The answer to a commit says when somebody else has moved the branch on in the meantime. */
+  private async combineIfBehind(res: Response): Promise<void> {
+    if (res.status !== 201) return;
+    const { sha, branchHead } = (await res.json()) as { sha: string; branchHead?: BranchHead };
+    if (branchHead) this.cb.combineWithRoom?.(sha, branchHead, this.ws.isConnected());
   }
 
   /** P092 – persists a draw/commit action to the offline queue and updates the UI badge. */
@@ -197,7 +211,15 @@ export class CollaborationManager {
    * reachable, which the browser's `online` event alone does not say.
    */
   async syncOfflineQueue(): Promise<void> {
-    const result = await drainOfflineQueue(this.currentRoomId, () => this.cb.onOfflineQueueChanged?.());
+    const result = await drainOfflineQueue(
+      this.currentRoomId,
+      () => this.cb.onOfflineQueueChanged?.(),
+      async (url, init) => {
+        const res = await fetch(url, init);
+        if (String(url).endsWith('/commits')) void this.combineIfBehind(res);
+        return res;
+      },
+    );
     if (result.synced > 0) {
       showToast(`✓ Synced ${result.synced} offline change${result.synced === 1 ? '' : 's'}`);
     }
@@ -343,7 +365,7 @@ export class CollaborationManager {
       // P053 – handle branch pointer updates (rollback/switch) from peers
       case 'branch-update': {
         if (data.isRollback && typeof data.branch === 'string' && typeof data.headSha === 'string') {
-          this.cb.applyBranchUpdate(data.branch, data.headSha);
+          this.cb.applyBranchUpdate(data.branch, data.headSha, this.ws.isConnected());
         }
         this.cb.renderTimeline();
         this.cb.updateUI();
@@ -483,6 +505,10 @@ export class CollaborationManager {
     if (this.currentRoomId !== room) this.enterRoom(room);
     this.ws.startPolling({
       isKnown: (sha) => sha in this.cb.getGitState().commits,
+      isRollback: (branch, from, to) => {
+        const { branches, commits } = this.cb.getGitState();
+        return branches[branch] === from && buildsOn(from, to, commits as Record<string, Commit>);
+      },
       loadRoom: this.loadedRoomId !== room,
       onDenied: (reason) => this.cb.onAccessDenied?.(reason, room),
     });

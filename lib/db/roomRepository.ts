@@ -134,11 +134,13 @@ export async function saveCommitWithDelta(
   roomId: string,
   commit: CommitRecord,
   userId?: string | null,
-): Promise<void> {
+): Promise<SavedCommit> {
   const start = performance.now();
   let storage: "snapshot" | "delta" = "snapshot";
   try {
-    storage = await saveCommitWithDeltaTransaction(roomId, commit, userId);
+    const saved = await saveCommitWithDeltaTransaction(roomId, commit, userId);
+    storage = saved.storage;
+    return { branchHead: saved.branchHead };
   } finally {
     saveCommitHistogram.record(performance.now() - start, { storage });
   }
@@ -148,7 +150,7 @@ async function saveCommitWithDeltaTransaction(
   roomId: string,
   commit: CommitRecord,
   userId?: string | null,
-): Promise<"snapshot" | "delta"> {
+): Promise<SavedCommit & { storage: "snapshot" | "delta" }> {
   // P085 – migrateCanvasJson() parses and upgrades to the current schema
   // version (or throws SchemaVersionTooNewError for a payload newer than
   // this server understands). The re-stringified, migrated form is used
@@ -183,41 +185,87 @@ async function saveCommitWithDeltaTransaction(
     }
   }
 
-  await prismaWrite.$transaction([
-    prismaWrite.commit.upsert({
-      where: { sha: commit.sha },
-      create: {
-        sha: commit.sha,
-        roomId,
-        parentSha: commit.parent ?? null,
-        parents: commit.parents,
-        branch: commit.branch,
-        message: commit.message,
-        canvasJson: canvasToStore,
-        isMerge: commit.isMerge,
-        storageType,
-        authorId: userId ?? null,
-      },
-      update: {},
-    }),
-    prismaWrite.branch.upsert({
-      where: { roomId_name: { roomId, name: commit.branch } },
-      create: { roomId, name: commit.branch, headSha: commit.sha },
-      update: { headSha: commit.sha },
-    }),
-    prismaWrite.roomState.upsert({
-      where: { roomId },
-      create: {
-        roomId,
-        headSha: commit.sha,
-        headBranch: commit.branch,
-        isDetached: false,
-      },
-      update: { headSha: commit.sha, headBranch: commit.branch },
-    }),
-  ]);
+  await prismaWrite.commit.upsert({
+    where: { sha: commit.sha },
+    create: {
+      sha: commit.sha,
+      roomId,
+      parentSha: commit.parent ?? null,
+      parents: commit.parents,
+      branch: commit.branch,
+      message: commit.message,
+      canvasJson: canvasToStore,
+      isMerge: commit.isMerge,
+      storageType,
+      authorId: userId ?? null,
+    },
+    update: {},
+  });
+  const branchHead = await advanceBranch(roomId, commit);
+  if (branchHead === commit.sha) await showInRoom(roomId, commit.branch, commit.sha);
 
-  return storageType === CommitStorageType.DELTA ? "delta" : "snapshot";
+  return { storage: storageType === CommitStorageType.DELTA ? "delta" : "snapshot", branchHead };
+}
+
+/** What became of a commit: it is saved, and `branchHead` says which commit its branch shows now. */
+export interface SavedCommit {
+  /** Another sha than the commit's own when somebody else had already moved the branch on. */
+  branchHead: string;
+}
+
+/**
+ * Move the branch to the commit, but only from a commit it builds on. The database decides in one
+ * statement, so of two people who commit at the same time exactly one moves the branch.
+ */
+async function advanceBranch(roomId: string, commit: CommitRecord): Promise<string> {
+  const { sha: headSha, branch: name } = commit;
+  await prismaWrite.branch.createMany({ data: [{ roomId, name, headSha }], skipDuplicates: true });
+  const buildsOn = [...commit.parents, ...(commit.parent ? [commit.parent] : [])];
+  await prismaWrite.branch.updateMany({ where: { roomId, name, headSha: { in: buildsOn } }, data: { headSha } });
+  const branch = await prismaWrite.branch.findUnique({
+    where: { roomId_name: { roomId, name } },
+    select: { headSha: true },
+  });
+  return branch?.headSha ?? headSha;
+}
+
+/** Remember what somebody who opens the room sees first. */
+async function showInRoom(roomId: string, headBranch: string, headSha: string): Promise<void> {
+  await prismaWrite.roomState.upsert({
+    where: { roomId },
+    create: { roomId, headSha, headBranch, isDetached: false },
+    update: { headSha, headBranch },
+  });
+}
+
+/**
+ * Point a branch to an earlier commit of the same room.
+ * @returns false when the room has no such commit or branch
+ */
+export async function rollbackBranch(roomId: string, name: string, headSha: string): Promise<boolean> {
+  const commit = await prismaWrite.commit.findFirst({ where: { sha: headSha, roomId }, select: { sha: true } });
+  if (!commit) return false;
+  const { count } = await prismaWrite.branch.updateMany({ where: { roomId, name }, data: { headSha } });
+  if (count === 0) return false;
+  await showInRoom(roomId, name, headSha);
+  return true;
+}
+
+/** A commit without its drawing, or null when the room has no such commit. */
+export async function getCommitInfo(roomId: string, sha: string): Promise<Omit<CommitRecord, "canvas"> | null> {
+  const row = await prismaWrite.commit.findFirst({
+    where: { sha, roomId },
+    select: { parentSha: true, parents: true, branch: true, message: true, createdAt: true, isMerge: true },
+  });
+  if (!row) return null;
+  const { parentSha: parent, createdAt, ...info } = row;
+  return { sha, parent, ts: createdAt.getTime(), ...info };
+}
+
+/** The commit every branch of a room points to. */
+export async function getBranchHeads(roomId: string): Promise<Record<string, string>> {
+  const branches = await prismaRead.branch.findMany({ where: { roomId }, select: { name: true, headSha: true } });
+  return Object.fromEntries(branches.map(({ name, headSha }) => [name, headSha]));
 }
 
 // ─── Full-state load ──────────────────────────────────────────────────────────
