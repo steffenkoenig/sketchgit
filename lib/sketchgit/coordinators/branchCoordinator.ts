@@ -26,10 +26,12 @@ export class BranchCoordinator {
   /**
    * @param ctx     – shared subsystem references
    * @param refresh – re-renders timeline + updates UI (provided by app.ts wiring)
+   * @param confirm – asks the user before a branch is deleted (CommitCoordinator.showConfirm)
    */
   constructor(
     private readonly ctx: AppContext,
     private readonly refresh: () => void,
+    private readonly confirm: (message: string, confirmLabel: string, onResult: (ok: boolean) => void) => void,
   ) {}
 
   // ─── Branch list modal ─────────────────────────────────────────────────────
@@ -54,8 +56,14 @@ export class BranchCoordinator {
 
     for (const [name, sha] of Object.entries(git.branches)) {
       const color = git.branchColor(name);
-      const item = document.createElement('div');
+      const row = document.createElement('div');
+      row.className = 'branch-row';
+      row.setAttribute('role', 'listitem');
+      const item = document.createElement('button');
+      item.type = 'button';
       item.className = 'branch-item' + (name === git.HEAD ? ' active-branch' : '');
+
+      if (name === git.HEAD) item.setAttribute('aria-current', 'true');
 
       const dot = document.createElement('div');
       dot.style.cssText = `width:10px;height:10px;border-radius:50%;background:${color};flex-shrink:0`;
@@ -118,9 +126,38 @@ export class BranchCoordinator {
         savePreferences({ lastBranchName: name });
         setBranchInUrl(name);
       });
-      list.appendChild(item);
+      row.appendChild(item);
+      if (git.canDeleteBranch(name)) row.appendChild(this.deleteButton(name));
+      list.appendChild(row);
     }
     openModal('branchModal');
+  }
+
+  private deleteButton(name: string): HTMLButtonElement {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'branch-delete';
+    button.textContent = '✕';
+    button.title = `Delete branch '${name}'`;
+    button.setAttribute('aria-label', button.title);
+    button.addEventListener('click', () => {
+      closeModal('branchModal');
+      this.confirm(
+        `Delete branch '${name}' for everybody? Its commits stay in the timeline, where you can create a new branch from them.`,
+        'Delete',
+        (isConfirmed) => { if (isConfirmed) this.deleteBranch(name); },
+      );
+    });
+    return button;
+  }
+
+  private deleteBranch(name: string): void {
+    const { git, collab } = this.ctx;
+    const headSha = git.branches[name];
+    if (!git.deleteBranch(name)) return;
+    this.refresh();
+    showToast(`Branch '${name}' deleted`);
+    collab.sendBranchUpdate(name, headSha, { isDeleted: true });
   }
 
   // ─── Branch creation ───────────────────────────────────────────────────────

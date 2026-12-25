@@ -128,7 +128,7 @@ export class PollingFallback {
     // The drawings are large, so ask for them only when there is something new.
     const list = await this._get<{ commits: { sha: string }[]; branches?: Record<string, string> }>('take=50');
     if (!list) return;
-    this._dispatchRollbacks(list.branches ?? {});
+    this._dispatchBranchChanges(list.branches ?? {});
     if (list.commits.every(({ sha }) => this.options.isKnown(sha))) return;
     const state = await this._get<PolledState>('take=50&canvas=true');
     for (const { sha, ...commit } of state?.commits ?? []) {
@@ -136,13 +136,16 @@ export class PollingFallback {
     }
   }
 
-  /** A branch that points to an earlier commit than last time has been rolled back. */
-  private _dispatchRollbacks(branches: Record<string, string>): void {
+  /** A branch that points to an earlier commit than last time has been rolled back, a missing one deleted. */
+  private _dispatchBranchChanges(branches: Record<string, string>): void {
     for (const [branch, headSha] of Object.entries(branches)) {
       const last = this.branches[branch];
       if (last !== undefined && last !== headSha && this.options.isRollback(branch, last, headSha)) {
         this.onMessage({ type: 'branch-update', branch, headSha, isRollback: true });
       }
+    }
+    for (const [branch, headSha] of Object.entries(this.branches)) {
+      if (!(branch in branches)) this.onMessage({ type: 'branch-update', branch, headSha, isDeleted: true });
     }
     this.branches = branches;
   }

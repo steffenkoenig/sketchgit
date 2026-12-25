@@ -214,7 +214,7 @@ export class CommitCoordinator {
    * Open the accessible confirm modal (replaces window.confirm()).
    * `onResult` is called with `true` when confirmed, `false` when cancelled.
    */
-  private showConfirm(message: string, confirmLabel: string, onResult: (ok: boolean) => void): void {
+  showConfirm(message: string, confirmLabel: string, onResult: (ok: boolean) => void): void {
     const msgEl = document.getElementById('confirmModalMessage');
     if (msgEl) msgEl.textContent = message;
     const okBtn = document.getElementById('confirmModalOkBtn');

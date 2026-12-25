@@ -123,6 +123,18 @@ describe('PollingFallback', () => {
     expect(received).toEqual([{ type: 'branch-update', branch: 'main', headSha: 'sha1', isRollback: true }]);
   });
 
+  it('reports a branch that was deleted, once', async () => {
+    const commits = [makeCommitItem('sha1')];
+    known = new Set(['sha1']);
+    serve(commits, { branches: { main: 'sha1', idea: 'sha1' } });
+    start();
+    await settle();
+    serve(commits, { branches: { main: 'sha1' } });
+    await nextPoll();
+    await nextPoll();
+    expect(received).toEqual([{ type: 'branch-update', branch: 'idea', headSha: 'sha1', isDeleted: true }]);
+  });
+
   it('treats a room that is not on the server yet as empty and finds its first commit', async () => {
     vi.mocked(fetch).mockResolvedValue(answer({ code: 'ROOM_NOT_FOUND' }, 404));
     start(true);

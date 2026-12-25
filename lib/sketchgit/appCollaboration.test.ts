@@ -139,6 +139,15 @@ describe('setupCollaborationManager', () => {
       expect(mockCanvas.loadCanvasData).toHaveBeenCalledWith('new_canvas');
     });
 
+    it('drops a branch that was deleted meanwhile, but not one the room does not know yet', () => {
+      mockGit.branches = { main: 'sha1', deleted: 'sha2', unsent: 'sha3' };
+      const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+      (collab as any).options.applyGitState({
+        commits: { sha1: { canvas: '{}' }, sha2: { canvas: '{}' } }, branches: { main: 'sha1' }, HEAD: 'main', detached: null,
+      });
+      expect(mockGit.branches).toEqual({ main: 'sha1', unsent: 'sha3' });
+    });
+
     it('checks out preferred branch if different from HEAD', () => {
         const collab = setupCollaborationManager(
             mockWs as WsClient,

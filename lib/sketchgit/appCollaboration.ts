@@ -59,6 +59,10 @@ function applyGitStateToModels(
   const shaOnScreen = git.detached ?? git.branches[git.HEAD];
   const versionOnScreen = git.commits[shaOnScreen]?.canvas;
   Object.assign(git.commits, state.commits);
+  // A branch the room does not have although it has its commit was deleted while this client was away.
+  for (const [name, sha] of Object.entries(git.branches)) {
+    if (!(name in state.branches) && sha in state.commits) delete git.branches[name];
+  }
   Object.assign(git.branches, state.branches);
   if (state.HEAD) git.HEAD = state.HEAD;
   git.detached = state.detached ?? null;
@@ -115,6 +119,8 @@ export function setupCollaborationManager(
     applyBranchUpdate: (branch, headSha, isLive) => {
       if (!moveBranch(git, getCanvas(), branch, headSha, isLive)) showToast(CONFLICT_MESSAGE, true);
     },
+    // Whoever has the branch open keeps it; their next commit brings it back for everybody.
+    applyBranchDeletion: (branch) => { git.deleteBranch(branch); },
     combineWithRoom: (sha, head, isLive) => {
       const { sha: next, ownBranch } = combineWithRoom(git, getCanvas(), sha, head, isLive);
       getTl().refresh();

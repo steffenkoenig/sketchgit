@@ -11,7 +11,7 @@ if (url) process.env.DATABASE_URL = url;
 
 describe.skipIf(!url)("commits made at the same time (database)", async () => {
   const { prisma } = await import("@/lib/db/prisma");
-  const { ensureRoom, getBranchHeads, loadRoomSnapshot, rollbackBranch, saveCommitWithDelta } = await import("./roomRepository");
+  const { deleteBranch, ensureRoom, getBranchHeads, loadRoomSnapshot, rollbackBranch, saveCommitWithDelta } = await import("./roomRepository");
   const roomIds: string[] = [];
   let roomId = "";
   let prefix = "";
@@ -68,6 +68,39 @@ describe.skipIf(!url)("commits made at the same time (database)", async () => {
     expect(await rollbackBranch(roomId, "main", `${prefix}base`)).toBe(true);
     expect((await loadRoomSnapshot(roomId))?.branches).toEqual({ main: `${prefix}base` });
     expect(await commit("other", "base")).toEqual({ branchHead: `${prefix}other` });
+  });
+
+  it("deletes a branch, keeps its commits, and opens the main branch from then on", async () => {
+    await saveCommitWithDelta(roomId, {
+      sha: `${prefix}idea`, parent: `${prefix}base`, parents: [`${prefix}base`], branch: "idea", message: "idea",
+      canvas: '{"objects":[]}', ts: 1, isMerge: false,
+    });
+    expect((await loadRoomSnapshot(roomId))?.HEAD).toBe("idea");
+
+    expect(await deleteBranch(roomId, "idea")).toBe(true);
+    const snapshot = await loadRoomSnapshot(roomId);
+    expect(snapshot).toMatchObject({ HEAD: "main", branches: { main: `${prefix}base` } });
+    expect(snapshot?.branches).not.toHaveProperty("idea");
+    expect(Object.keys(snapshot?.commits ?? {})).toContain(`${prefix}idea`);
+    expect(await deleteBranch(roomId, "idea")).toBe(false);
+  });
+
+  it("deletes a branch of a room without a main branch, but not the only one", async () => {
+    await ensureRoom(`${roomId}-2`);
+    roomIds.push(`${roomId}-2`);
+    for (const branch of ["one", "two"]) {
+      await saveCommitWithDelta(`${roomId}-2`, {
+        sha: prefix + branch, parent: null, parents: [], branch, message: branch, canvas: '{"objects":[]}', ts: 1, isMerge: false,
+      });
+    }
+    expect(await deleteBranch(`${roomId}-2`, "two")).toBe(true);
+    expect(await loadRoomSnapshot(`${roomId}-2`)).toMatchObject({ HEAD: "one", branches: { one: `${prefix}one` } });
+    expect(await deleteBranch(`${roomId}-2`, "one")).toBe(false);
+  });
+
+  it("does not delete the main branch", async () => {
+    expect(await deleteBranch(roomId, "main")).toBe(false);
+    expect(await getBranchHeads(roomId)).toEqual({ main: `${prefix}base` });
   });
 
   it("refuses a rollback to a commit of another room", async () => {

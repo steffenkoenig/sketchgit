@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => {
     checkoutCommit: vi.fn().mockReturnValue('sha0'),
     merge: vi.fn().mockReturnValue({ type: 'ok', sha: 'sha2' }),
     currentSHA: vi.fn().mockReturnValue('sha0'),
+    canDeleteBranch: vi.fn().mockReturnValue(false),
     branchColor: vi.fn().mockReturnValue('#7c6eff'),
     branches: { main: 'sha0' } as Record<string, string>,
     commits: { sha0: { sha: 'sha0', message: 'init', canvas: '{}', branch: 'main', parents: [], ts: 1000, isMerge: false } } as Record<string, unknown>,

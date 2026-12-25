@@ -1,10 +1,10 @@
 /**
  * POST /api/rooms/[roomId]/branch
  *
- * Records a branch checkout or rollback and broadcasts it to room members
+ * Records a branch checkout, rollback or deletion and broadcasts it to room members
  * via WebSocket.
  *
- * Body: `{ clientId, senderName?, senderColor?, branch, headSha, isRollback?, detached? }`
+ * Body: `{ clientId, senderName?, senderColor?, branch, headSha, isRollback?, isDeleted?, detached? }`
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -13,7 +13,7 @@ import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { broadcastToRoom, updateWsClientState, schedulePresenceBroadcast } from "@/lib/server/wsRoomBroadcaster";
 import { WsBranchUpdateSchema } from "@/lib/api/wsSchemas";
-import { checkRoomAccess, appendRoomEvent, rollbackBranch } from "@/lib/db/roomRepository";
+import { checkRoomAccess, appendRoomEvent, deleteBranch, rollbackBranch } from "@/lib/db/roomRepository";
 import { auth } from "@/lib/auth";
 import { getAuthSession } from "@/lib/authTypes";
 import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "@/lib/server/roomPasswordCookie";
@@ -38,7 +38,7 @@ export async function POST(
   const v = validate(BranchRequestSchema, body);
   if (!v.success) return v.response;
 
-  const { clientId, senderName, senderColor, branch, headSha, isRollback, detached } = v.data;
+  const { clientId, senderName, senderColor, branch, headSha, isRollback, isDeleted, detached } = v.data;
 
   // Access control
   const session = await auth();
@@ -59,8 +59,12 @@ export async function POST(
     return apiError(ApiErrorCode.VALIDATION_ERROR, "The room has no such branch or commit", 422);
   }
 
+  if (isDeleted && !(branch && (await deleteBranch(roomId, branch)))) {
+    return apiError(ApiErrorCode.VALIDATION_ERROR, "The room has no such branch, or it cannot be deleted", 422);
+  }
+
   // P079 – update the WS client's branch position for presence accuracy
-  if (branch) {
+  if (branch && !isDeleted) {
     updateWsClientState(roomId, clientId, {
       currentBranch: branch,
       currentHeadSha: headSha,
@@ -69,11 +73,13 @@ export async function POST(
   }
 
   // P074 – append branch event to activity log (non-blocking)
-  const evType = isRollback ? "ROLLBACK" : "BRANCH_CHECKOUT";
-  void appendRoomEvent(roomId, evType, authSession?.user.id ?? null, {
-    branch,
-    headSha,
-  }).catch(() => {});
+  if (!isDeleted) {
+    const evType = isRollback ? "ROLLBACK" : "BRANCH_CHECKOUT";
+    void appendRoomEvent(roomId, evType, authSession?.user.id ?? null, {
+      branch,
+      headSha,
+    }).catch(() => {});
+  }
 
   // Broadcast to room members
   broadcastToRoom(
@@ -83,6 +89,7 @@ export async function POST(
       branch,
       headSha,
       isRollback: isRollback ?? false,
+      isDeleted: isDeleted ?? false,
       detached: detached ?? false,
       senderId: clientId,
       senderName: senderName ?? "User",

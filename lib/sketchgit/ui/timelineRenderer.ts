@@ -49,6 +49,11 @@ export function computeLayout(git: GitModel): CommitLayout[] {
     if (branchRow[b] === undefined) branchRow[b] = rowIdx++;
   }
 
+  // Commits whose branch was deleted keep a row of their own
+  for (const { branch } of commits) {
+    if (branchRow[branch] === undefined) branchRow[branch] = rowIdx++;
+  }
+
   // Assign each commit a column index
   const shaCol: Record<string, number> = {};
   commits.forEach((c, i) => { shaCol[c.sha] = i; });

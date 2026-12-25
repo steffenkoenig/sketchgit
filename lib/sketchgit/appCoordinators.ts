@@ -9,7 +9,7 @@ export function setupCoordinators(ctx: AppContext) {
   const tl = new TimelineCoordinator(ctx);
   const refresh = () => tl.refresh();
 
-  const branch = new BranchCoordinator(ctx, refresh);
+  const branch = new BranchCoordinator(ctx, refresh, (...args) => commit.showConfirm(...args));
   const commit = new CommitCoordinator(ctx, refresh, (fromSha) => branch.openBranchCreate(fromSha));
 
   tl.onCommitClick = (sha, x, y) => commit.openCommitPopup(sha, x, y);

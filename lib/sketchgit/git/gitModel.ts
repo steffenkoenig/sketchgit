@@ -14,6 +14,9 @@ import { findLCA, threeWayMerge } from './mergeEngine';
 export type CleanMergeReturn = { done: true; sha: string; mergedData: string };
 export type ConflictMergeReturn = { conflicts: import('../types').ConflictMergeResult };
 
+/** Colour of commits whose branch has been deleted. */
+const DELETED_BRANCH_COLOR = '#8a8aa3';
+
 export class GitModel {
   commits: Record<string, Commit> = {};
   branches: Record<string, string> = {};
@@ -86,6 +89,18 @@ export class GitModel {
       return false;
     }
     this.branches[name] = fromSHA ?? this.currentSHA() ?? '';
+    return true;
+  }
+
+  /** True for a branch that may be deleted: not the main branch, and not the one that is open. */
+  canDeleteBranch(name: string): boolean {
+    return name !== 'main' && name !== this.HEAD && this.branches[name] !== undefined;
+  }
+
+  /** Delete a branch. Its commits stay in the history. */
+  deleteBranch(name: string): boolean {
+    if (!this.canDeleteBranch(name)) return false;
+    delete this.branches[name];
     return true;
   }
 
@@ -171,6 +186,7 @@ export class GitModel {
   branchColor(name: string): string {
     const names = Object.keys(this.branches);
     const idx = names.indexOf(name);
+    if (idx === -1) return DELETED_BRANCH_COLOR;
     return BRANCH_COLORS[idx % BRANCH_COLORS.length];
   }
 }
