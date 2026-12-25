@@ -3639,3 +3639,67 @@ describe('CanvasEngine – minimap (P096)', () => {
     });
   });
 });
+
+describe('CanvasEngine – background', () => {
+  const live = mockCanvasInstance as unknown as { backgroundColor: string };
+  let broadcast: ReturnType<typeof vi.fn>;
+  let engine: CanvasEngine;
+
+  function start() {
+    document.body.innerHTML = '<div id="canvas-wrap"></div><input id="strokeColorInput" type="color">';
+    broadcast = vi.fn();
+    engine = new CanvasEngine(broadcast as unknown as () => void, vi.fn());
+    engine.init();
+    live.backgroundColor = '#0a0a0f';
+  }
+
+  beforeEach(() => {
+    document.documentElement.classList.remove('theme-light');
+    mockCanvasInstance.getObjects.mockReturnValue([]);
+    start();
+  });
+
+  it('changes the drawing, tells the room and can be undone', () => {
+    engine.setBackground('#ffffff');
+    expect(live.backgroundColor).toBe('#ffffff');
+    expect(document.documentElement.style.getPropertyValue('--canvas-bg')).toBe('#ffffff');
+    expect(engine.isDirty).toBe(true);
+    expect(broadcast).toHaveBeenCalledWith(true);
+    mockCanvasInstance.loadFromJSON.mockClear();
+    engine.undo();
+    expect(mockCanvasInstance.loadFromJSON).toHaveBeenCalledTimes(1);
+  });
+
+  it('ignores the current background and anything that is no colour', () => {
+    engine.setBackground('#0a0a0f');
+    engine.setBackground('url(https://example.com)');
+    expect(live.backgroundColor).toBe('#0a0a0f');
+    expect(engine.isDirty).toBe(false);
+  });
+
+  it('keeps the default ink visible, but leaves a chosen colour alone', () => {
+    engine.setBackground('#ffffff');
+    expect(engine.strokeColor).toBe('#1e1e2e');
+    expect((document.getElementById('strokeColorInput') as HTMLInputElement).value).toBe('#1e1e2e');
+    engine.setBackground('#10243e');
+    expect(engine.strokeColor).toBe('#e2e2ef');
+    engine.updateStrokeColor('#ff0000');
+    engine.setBackground('#ffffff');
+    expect(engine.strokeColor).toBe('#ff0000');
+  });
+
+  it('lets only an empty, untouched drawing follow the theme', () => {
+    document.documentElement.classList.add('theme-light');
+    mockCanvasInstance.getObjects.mockReturnValue([makeFabricObject()]);
+    engine.followTheme();
+    expect(live.backgroundColor).toBe('#0a0a0f');
+    mockCanvasInstance.getObjects.mockReturnValue([]);
+    engine.followTheme();
+    expect(live.backgroundColor).toBe('#ffffff');
+    expect(engine.isDirty).toBe(false);
+    live.backgroundColor = '#fdf6e3';
+    document.documentElement.classList.remove('theme-light');
+    engine.followTheme();
+    expect(live.backgroundColor).toBe('#fdf6e3');
+  });
+});

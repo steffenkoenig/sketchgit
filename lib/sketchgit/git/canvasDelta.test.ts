@@ -106,3 +106,29 @@ describe('replayCanvasDelta', () => {
     expect(ids).toEqual(['id1', 'id3'].sort());
   });
 });
+
+describe('canvasDelta – layers and background', () => {
+  const withBackground = (objects: object[], background?: string) => JSON.stringify({ version: '5', objects, background });
+  const roundtrip = (prev: string, next: string) =>
+    JSON.parse(replayCanvasDelta(prev, JSON.parse(JSON.stringify(computeCanvasDelta(prev, next))) as never)) as unknown;
+  const [first, second, third] = ['a', 'b', 'c'].map((id) => ({ _id: id, type: 'rect' }));
+
+  it.each([
+    ['bringing an object to the front', [first, second], [second, first]],
+    ['adding an object behind the others', [first, second], [third, first, second]],
+    ['removing, adding and reordering at once', [first, second], [third, second]],
+    ['no change', [first, second], [first, second]],
+  ])('keeps the layers after %s', (_name, before, after) => {
+    expect(roundtrip(withBackground(before), withBackground(after))).toEqual(JSON.parse(withBackground(after)));
+  });
+
+  it('keeps a changed background', () => {
+    const next = withBackground([first], '#ffffff');
+    expect(roundtrip(withBackground([first], '#0a0a0f'), next)).toEqual(JSON.parse(next));
+  });
+
+  it('stores neither when nothing about them changed', () => {
+    const delta = computeCanvasDelta(withBackground([first], '#ffffff'), withBackground([first, second], '#ffffff'));
+    expect(Object.keys(delta).sort()).toEqual(['added', 'modified', 'removed']);
+  });
+});

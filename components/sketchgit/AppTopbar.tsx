@@ -18,6 +18,8 @@ import type { Session } from "next-auth";
 import { signIn, signOut } from "next-auth/react";
 import { useTranslations, useLocale } from "next-intl";
 import type { SketchGitCall } from "@/components/sketchgit/types";
+import { CanvasBackgroundMenu } from "@/components/sketchgit/CanvasBackgroundMenu";
+import { usePortalDropdown } from "@/components/sketchgit/usePortalDropdown";
 import { showToast } from "@/lib/sketchgit/ui/toast";
 import { clearAllActions } from "@/lib/sketchgit/offline/offlineDb";
 // Note: native <button> elements with .topbtn CSS class are used throughout instead of the
@@ -181,45 +183,6 @@ const LOCALES: { code: string; flag: string; label: string }[] = [
   { code: "en", flag: "🇬🇧", label: "English" },
   { code: "de", flag: "🇩🇪", label: "Deutsch" },
 ];
-
-/* ── usePortalDropdown ───────────────────────────────────────────────────── */
-/**
- * Manages dropdown open state and positions the menu via `getBoundingClientRect`
- * so it can be rendered in a React portal outside the overflow-clipped `#topbar`.
- */
-function usePortalDropdown(align: "left" | "right" = "left") {
-  const [open, setOpen] = React.useState(false);
-  const triggerRef = React.useRef<HTMLButtonElement>(null);
-  const menuRef = React.useRef<HTMLDivElement>(null);
-  const [menuStyle, setMenuStyle] = React.useState<React.CSSProperties>({});
-
-  React.useEffect(() => {
-    if (!open) return;
-
-    // Position the floating menu relative to the trigger button.
-    if (triggerRef.current) {
-      const r = triggerRef.current.getBoundingClientRect();
-      setMenuStyle(
-        align === "left"
-          ? { top: r.bottom + 6, left: r.left }
-          : { top: r.bottom + 6, right: window.innerWidth - r.right }
-      );
-    }
-
-    function onMouseDown(e: MouseEvent) {
-      if (
-        !triggerRef.current?.contains(e.target as Node) &&
-        !menuRef.current?.contains(e.target as Node)
-      ) {
-        setOpen(false);
-      }
-    }
-    document.addEventListener("mousedown", onMouseDown);
-    return () => document.removeEventListener("mousedown", onMouseDown);
-  }, [open, align]);
-
-  return { open, setOpen, triggerRef, menuRef, menuStyle };
-}
 
 /* ── ExportDropdown ──────────────────────────────────────────────────────── */
 
@@ -449,7 +412,7 @@ function LocaleDropdown() {
  * Stores the user's choice in a `THEME` cookie.
  * Applies `theme-light` class to `<html>` immediately for instant feedback.
  */
-function ThemeToggle() {
+function ThemeToggle({ call }: { call: SketchGitCall }) {
   const t = useTranslations();
   // P091 – the initial value must be deterministic and match the
   // server-rendered HTML exactly (server always assumes dark absent a
@@ -480,6 +443,7 @@ function ThemeToggle() {
     const theme = nextDark ? "dark" : "light";
     document.cookie = `THEME=${theme}; path=/; max-age=31536000; SameSite=Lax`;
     document.documentElement.classList.toggle("theme-light", !nextDark);
+    call("followTheme");
   }
 
   return (
@@ -686,11 +650,12 @@ export const AppTopbar = React.memo(function AppTopbar({ call, session, sessionS
       <CollabActions call={call} t={t} />
       <BranchActions call={call} t={t} session={session} />
       <ExportDropdown getCanvasJson={getCanvasJson} />
+      <CanvasBackgroundMenu call={call} />
 
       <div className="sep" role="separator" aria-orientation="vertical"></div>
 
       <LocaleDropdown />
-      <ThemeToggle />
+      <ThemeToggle call={call} />
 
       <div className="sep" role="separator" aria-orientation="vertical"></div>
 

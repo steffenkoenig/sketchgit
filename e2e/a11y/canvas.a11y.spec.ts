@@ -38,6 +38,14 @@ test.describe("Accessibility – canvas app shell", () => {
     expect(results.violations).toEqual([]);
   });
 
+  test("background menu has no WCAG 2.1 AA violations while open", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Background" }).click();
+    await expect(page.getByRole("radio", { name: "Paper" })).toBeVisible();
+    const results = await buildAxe(page).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
   test("dark theme has no WCAG 2.1 AA violations", async ({ page, context, baseURL }) => {
     await context.addCookies([{ name: "THEME", value: "dark", url: baseURL! }]);
     await openApp(page);

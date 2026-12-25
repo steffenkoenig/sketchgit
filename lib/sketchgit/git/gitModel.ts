@@ -7,6 +7,7 @@
  */
 
 import { Commit, BRANCH_COLORS } from '../types';
+import { DARK_BACKGROUND } from '../canvas/canvasBackground';
 import { findLCA, threeWayMerge } from './mergeEngine';
 
 // Result shapes returned by merge()
@@ -131,7 +132,7 @@ export class GitModel {
     const lcaSHA = findLCA(targetSHA, sourceSHA, this.commits);
     const baseData = lcaSHA
       ? this.commits[lcaSHA].canvas
-      : JSON.stringify({ version: '5.3.1', objects: [], background: '#0a0a0f' });
+      : JSON.stringify({ version: '5.3.1', objects: [], background: DARK_BACKGROUND });
     const oursData = this.commits[targetSHA].canvas;
     const theirsData = this.commits[sourceSHA].canvas;
 

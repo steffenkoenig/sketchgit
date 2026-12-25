@@ -251,6 +251,13 @@ describe('CollaborationManager – message handling', () => {
     expect(ids).not.toContain('obj1');
   });
 
+  it('draw-delta: ignores a patch for an object that never arrived', () => {
+    cb.getCanvasData.mockReturnValue(JSON.stringify({ version: '5', objects: [{ _id: 'obj1', type: 'rect' }] }));
+    send(ws, { type: 'draw-delta', added: [], modified: [{ _id: 'lost', left: 5 }], removed: [] } as WsMessage);
+    const loaded = JSON.parse((cb.loadCanvasData as ReturnType<typeof vi.fn>).mock.calls[0][0]);
+    expect(loaded.objects).toEqual([{ _id: 'obj1', type: 'rect' }]);
+  });
+
   it('draw-delta: merges property patches into existing objects', () => {
     const canvas = JSON.stringify({
       version: '5',
@@ -440,6 +447,22 @@ describe('CollaborationManager – broadcastDraw', () => {
     expect(drawCalls.length).toBeGreaterThan(0);
     const body = JSON.parse((drawCalls[0][1] as RequestInit).body as string) as Record<string, unknown>;
     expect(body.type).toBe('draw-delta');
+  });
+
+  it.each([
+    ['the background changes', { objects: ['a', 'b'], background: '#ffffff' }],
+    ['the layers change', { objects: ['b', 'a'], background: '#0a0a0f' }],
+  ])('sends the whole drawing when %s, because a delta cannot carry it', (_name, after) => {
+    const drawing = ({ objects, background }: { objects: string[]; background: string }) =>
+      JSON.stringify({ version: '5', objects: objects.map((id) => ({ _id: id, type: 'rect' })), background });
+    cb.getCanvasData.mockReturnValue(drawing({ objects: ['a', 'b'], background: '#0a0a0f' }));
+    collab.broadcastDraw(true);
+    mockFetch.mockClear();
+
+    cb.getCanvasData.mockReturnValue(drawing(after));
+    collab.broadcastDraw(true);
+    const [, init] = mockFetch.mock.calls.find((c: unknown[]) => (c[0] as string).includes('/draw')) as [string, RequestInit];
+    expect(JSON.parse(init.body as string)).toMatchObject({ type: 'draw', canvas: drawing(after) });
   });
 
   it('does not send draw-delta when canvas is unchanged', () => {

@@ -11,6 +11,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { AppContext } from './appContext';
 import { BRANCH_COLORS } from '../types';
+import { backgroundForTheme } from '../canvas/canvasBackground';
 import { openModal, closeModal } from '../ui/modals';
 import { loadPreferences, loadLastRoomId, savePreferences } from '../userPreferences';
 
@@ -59,7 +60,7 @@ export class CollaborationCoordinator {
     }
 
     canvas.init();
-    const initData = JSON.stringify({ version: '5.3.1', objects: [], background: '#0a0a0f' });
+    const initData = JSON.stringify({ version: '5.3.1', objects: [], background: backgroundForTheme() });
     git.init(initData);
     this.refresh();
 
