@@ -35,3 +35,5 @@ The following copyleft and restrictive licenses are explicitly blocked from bein
 ## Exception Process
 
 Any dependency with a license not listed in the "Allowed Licenses" section must be reviewed before inclusion. If approved, the local script and CI configuration (`.github/workflows/ci.yml`) must be updated to include the new allowed license.
+
+A single package can be accepted by name instead: see `EXCEPTIONS` in `scripts/check-licenses.mjs`, with the reason next to it.

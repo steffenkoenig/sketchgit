@@ -14,7 +14,7 @@ The application no longer uses external CDNs (like `fonts.googleapis.com`) for f
 To protect the project from non-compliant restrictive copyleft licenses, we have integrated a new license scanning check into our CI pipeline.
 
 **Implementation Details:**
-- **Tooling:** We use `license-checker-rseidelsohn`.
+- **Tooling:** `scripts/check-licenses.mjs` reads the licenses from `package-lock.json`; it needs no package of its own.
 - **Policy:** Defined in `reports/license-policy.md`.
 - **Enforcement:** A new script `scripts/check-licenses.mjs` is executed during the GitHub Actions CI workflow (`.github/workflows/ci.yml`). If a production dependency violates the policy (e.g., includes a GPL or AGPL license), the CI build will fail.
 
