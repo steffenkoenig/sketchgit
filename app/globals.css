@@ -138,6 +138,30 @@ canvas{position:absolute;top:0;left:0}
 .vbtn:hover{background:var(--s3);color:var(--tx)}
 .vbtn:focus-visible{outline:2px solid var(--a1);outline-offset:-2px}
 .vbtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+/* ===== COMMENTS ===== */
+#comments,#comment-cards{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+#comments{z-index:18}
+#comment-cards{z-index:40}
+.comment-pin{position:absolute;width:30px;height:30px;transform:translateY(-100%);border-radius:50% 50% 50% 4px;border:2px solid white;background:var(--a1b);color:white;font-family:inherit;font-size:12px;font-weight:600;cursor:pointer;pointer-events:auto;box-shadow:0 2px 8px rgba(0,0,0,.35)}
+.comment-pin.resolved{background:#5b6472}
+.comment-pin:focus-visible,.comment-pin[aria-expanded=true]{outline:2px solid var(--a1);outline-offset:2px}
+.comment-place{position:absolute;inset:0;pointer-events:auto;cursor:crosshair;background:transparent;border:none;width:100%}
+.comment-place span{position:absolute;top:12px;left:50%;transform:translateX(-50%);max-width:calc(100% - 24px);background:var(--s2);color:var(--tx);border:1px solid var(--bdr2);border-radius:9px;padding:8px 14px;font-family:inherit;font-size:12px}
+.comment-card{position:absolute;pointer-events:auto;width:280px;max-width:calc(100% - 16px);max-height:min(380px,calc(100% - 16px));overflow-y:auto;background:var(--s2);border:1px solid var(--bdr2);border-radius:12px;padding:12px;box-shadow:0 8px 32px rgba(0,0,0,.4);font-size:12px;color:var(--tx)}
+.comment-entry{margin-bottom:10px}
+.comment-entry p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.comment-card>.cp-close+.comment-entry header{padding-right:26px}
+.comment-entry header{display:flex;gap:8px;align-items:baseline;margin-bottom:2px}
+.comment-entry b{overflow-wrap:anywhere}
+.comment-entry time{color:var(--tx2);font-size:10px}
+.comment-card textarea{width:100%;min-height:58px;resize:vertical;background:var(--s3);border:1px solid var(--bdr);border-radius:8px;padding:8px;color:var(--tx);font-family:inherit;font-size:12px}
+.comment-actions{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.comment-actions .mbtn{padding:6px 10px;font-size:11px}
+.comment-actions .end{margin-left:auto}
+.comment-error{color:var(--a2);margin-top:6px}
+#commentbar{position:absolute;left:12px;bottom:54px;z-index:20;display:flex;background:var(--s2);border:1px solid var(--bdr);border-radius:9px;overflow:hidden}
+.vbtn[aria-pressed=true]{background:var(--s4);color:var(--a1)}
+body.role-viewer .comment-write{display:none}
 #dirty{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:var(--s2);border:1px solid var(--bdr);border-radius:20px;padding:6px 14px;font-size:11px;color:var(--tx2);display:flex;align-items:center;gap:8px;z-index:20;transition:opacity .3s;backdrop-filter:blur(6px)}
 #dirty.hide{opacity:0;pointer-events:none}
 #dirty .yd{width:6px;height:6px;border-radius:50%;background:var(--a4);animation:blink 1.5s infinite}
@@ -352,6 +376,7 @@ body.role-viewer .branch-delete{display:none}
 @media (max-width: 768px) {
   /* Above the "uncommitted changes" hint, which takes the whole width here. */
   #viewbar{bottom:66px}
+  #commentbar{bottom:108px}
   .compare-pictures{grid-template-columns:1fr}
   :root {
     --tbw: 48px;   /* shrink left toolbar to reclaim canvas space */

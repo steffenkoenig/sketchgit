@@ -28,6 +28,7 @@ import { TimelineErrorBoundary } from "./errors/TimelineErrorBoundary";
 import { ModalErrorBoundary } from "./errors/ModalErrorBoundary";
 import { AppTopbar } from "./sketchgit/AppTopbar";
 import { LeftToolbar } from "./sketchgit/LeftToolbar";
+import { CommentsLayer } from "./sketchgit/comments/CommentsLayer";
 import { CompareModal } from "./sketchgit/CompareModal";
 import { ViewControls } from "./sketchgit/ViewControls";
 import { PropertiesPanel } from "./sketchgit/PropertiesPanel";
@@ -182,6 +183,7 @@ export default function SketchGitApp() {
   // Stable getter for the live canvas JSON — used by ExportDropdown to POST
   // the canvas state directly and bypass the DB-based GET export endpoint.
   // appRef is stable (useRef), so the empty dependency array is correct.
+  const getViewport = useCallback(() => appRef.current?.getViewport?.() ?? null, []);
   const getCanvasJson = useCallback((): string | null => {
     return appRef.current?.getCanvasJson?.() ?? null;
   }, []);
@@ -241,6 +243,7 @@ export default function SketchGitApp() {
             </div>
 
             <ViewControls call={call} />
+            <CommentsLayer getViewport={getViewport} isReady={isReady} />
 
             {/* Properties panel – shown when a drawing tool is active or a shape is selected */}
             <PropertiesPanel call={call} />

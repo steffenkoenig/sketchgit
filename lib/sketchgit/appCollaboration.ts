@@ -2,6 +2,7 @@ import { CollaborationManager } from './realtime/collaborationManager';
 import { WsClient } from './realtime/wsClient';
 import { GitModel } from './git/gitModel';
 import { combineWithRoom, dropReplacedBeginning, moveBranch, receiveCommit, showNewerVersion } from './git/incomingCommit';
+import { COMMENTS_CHANGED } from './comments';
 import { showToast } from './ui/toast';
 import { CanvasEngine } from './canvas/canvasEngine';
 import { TimelineCoordinator } from './coordinators/timelineCoordinator';
@@ -139,7 +140,10 @@ export function setupCollaborationManager(
     clearRemoteLock: (clientId) => getCanvas().clearRemoteLock(clientId),
     applyViewport: (vpt) => getCanvas().applyViewport(vpt),
     getViewport: () => getCanvas().getViewport(),
-    onRoomJoined: (roomId) => savePreferences({ lastRoomId: roomId }),
+    onRoomJoined: (roomId) => {
+      savePreferences({ lastRoomId: roomId });
+      document.dispatchEvent(new CustomEvent(COMMENTS_CHANGED));
+    },
     // P091 – VIEWER role gets a visibly read-only canvas: drawing tools are
     // dimmed and unclickable, and a persistent badge explains why. This is
     // a UX affordance only — the actual enforcement is server-side (P034

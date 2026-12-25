@@ -177,7 +177,9 @@ export type WsMessageType =
   | "follow-stop"
   | "view-sync"
   // P091 – room member role changed
-  | "role-update";
+  | "role-update"
+  // Somebody wrote, resolved or deleted a comment
+  | "comments-changed";
 
 export interface WsMessage {
   type: WsMessageType;

@@ -10,9 +10,12 @@
 
 import { WsMessage } from '../types';
 import { logger } from '../logger';
+import { COMMENTS_CHANGED } from '../comments';
 
 /** How often to check for new commits from peers (milliseconds). */
 export const POLL_INTERVAL_MS = 10_000;
+/** How often to look for new comments. */
+const COMMENTS_INTERVAL_MS = 30_000;
 
 /** Commit shape returned by GET /api/rooms/[roomId]/commits?canvas=true */
 export interface PolledCommit {
@@ -49,6 +52,7 @@ type Answer<T> = T | null;
 
 export class PollingFallback {
   private intervalId: ReturnType<typeof setInterval> | null = null;
+  private commentsIntervalId: ReturnType<typeof setInterval> | null = null;
   private active = false;
   private polling = false;
   private needsRoom = false;
@@ -75,6 +79,9 @@ export class PollingFallback {
     this.intervalId = setInterval(() => {
       if (!document.hidden) void this._poll();
     }, POLL_INTERVAL_MS);
+    this.commentsIntervalId = setInterval(() => {
+      if (!document.hidden) document.dispatchEvent(new CustomEvent(COMMENTS_CHANGED));
+    }, COMMENTS_INTERVAL_MS);
   }
 
   /** Stop polling. Safe to call multiple times. */
@@ -83,6 +90,8 @@ export class PollingFallback {
       clearInterval(this.intervalId);
       this.intervalId = null;
     }
+    if (this.commentsIntervalId !== null) clearInterval(this.commentsIntervalId);
+    this.commentsIntervalId = null;
     this.active = false;
   }
 

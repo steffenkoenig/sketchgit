@@ -34,6 +34,7 @@ export const ApiErrorCode = {
   // ── Export ───────────────────────────────────────────────────────────────
   EXPORT_FAILED: "EXPORT_FAILED",
   CANVAS_NOT_FOUND: "CANVAS_NOT_FOUND",
+  TOO_MANY_COMMENTS: "TOO_MANY_COMMENTS",
   // ── Canvas schema versioning (P085) ─────────────────────────────────────
   SCHEMA_VERSION_TOO_NEW: "SCHEMA_VERSION_TOO_NEW",
   // ── Invitations (P066) ───────────────────────────────────────────────────
