@@ -14,6 +14,10 @@ import { parseCookies } from "./cookieHelpers.js";
 import { verifyScopeCookie, mapPermissionToRole } from "./shareLinkTokens.js";
 import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "./roomPasswordCookie.js";
 import { InboundWsMessageSchema } from "../api/wsSchemas.js";
+import { maySendState, scopeSnapshot } from "./wsScope.js";
+
+/** Clients send one message at a time; the array form exists for short bursts after a reconnect. */
+const MAX_MESSAGES_PER_FRAME = 50;
 
 export type ClientState = WebSocket & {
   clientId: string;
@@ -66,7 +70,7 @@ export function createWsConnectionHandler(deps: ConnectionHandlerDeps) {
   };
 }
 
-async function authorizeClient(prisma: PrismaClient, client: ClientState, roomId: string, inviteToken?: string | null): Promise<RoomAccessResult> {
+async function authorizeClient(client: ClientState, roomId: string): Promise<RoomAccessResult> {
   const cookies = parseCookies(client._cookieHeader);
   // P093 – checked once up front; a valid unlock cookie grants access to a
   // password-protected room the same as if the password had just been
@@ -74,19 +78,12 @@ async function authorizeClient(prisma: PrismaClient, client: ClientState, roomId
   // for the room's normal access rules on top of this).
   const hasPasswordUnlock = hasValidRoomUnlock(cookies[ROOM_UNLOCK_COOKIE_NAME], roomId);
   let access: RoomAccessResult = await checkRoomAccess(roomId, client.userId, hasPasswordUnlock);
-  // P093 – a password-protected room is a hard stop: invite tokens and
-  // share-link cookies grant room/branch/commit-level access, not a
-  // password bypass, so neither fallback below applies when the reason is
-  // specifically PASSWORD_REQUIRED (they still apply for PRIVATE_ROOM /
+  // P093 – a password-protected room is a hard stop: share-link
+  // cookies grant room/branch/commit-level access, not a password bypass, so
+  // the fallback below does not apply when the reason is
+  // specifically PASSWORD_REQUIRED (it still applies for PRIVATE_ROOM /
   // NOT_A_MEMBER, unchanged from before P093).
   if (!access.allowed && access.reason === "PASSWORD_REQUIRED") return access;
-  if (!access.allowed && inviteToken) {
-    const invitation = await prisma.roomInvitation.findUnique({ where: { token: inviteToken }, select: { roomId: true, expiresAt: true, maxUses: true, useCount: true } });
-    if (invitation && invitation.roomId === roomId && invitation.expiresAt > new Date() && (invitation.maxUses === null || invitation.useCount < invitation.maxUses)) {
-      if (client.userId) await prisma.roomMembership.upsert({ where: { roomId_userId: { roomId, userId: client.userId } }, update: {}, create: { roomId, userId: client.userId, role: "EDITOR" } });
-      access = { allowed: true, role: "EDITOR" };
-    }
-  }
   if (!access.allowed) {
     const scopeValue = cookies["sketchgit_share_scope"];
     if (scopeValue) {
@@ -116,6 +113,9 @@ export async function handleWsMessage(client: ClientState, message: WsMessage, r
         if (message.type !== "fullsync-request") { sendTo(client, { type: "error", code: "SHARE_LINK_FORBIDDEN", detail: "Share link grants read-only commit access" } as unknown as WsMessage); return; }
       }
       if (message.type === "fullsync-request" || message.type === "fullsync") {
+        // Clients with limited access got their part of the state from the server when they joined.
+        const isAllowed = message.type === "fullsync" ? maySendState(client) : client.shareScope === null || client.shareScope === "ROOM";
+        if (!isAllowed) return;
         const relay: WsMessage = { ...message, senderId: client.clientId, senderName: client.displayName, senderColor: client.displayColor, roomId };
         broadcastRoom(roomId, relay, client.clientId); return;
       }
@@ -127,7 +127,10 @@ export async function handleWsMessage(client: ClientState, message: WsMessage, r
 }
 
 async function processConnection(client: ClientState, reqUrl: URL, deps: ConnectionHandlerDeps) {
-  const { logger, prisma, safeRoomId, safeName, safeColor } = deps;
+  const { logger, safeRoomId, safeName, safeColor } = deps;
+  // `ws` reports protocol violations and lost connections as an "error" event,
+  // which ends the process when nobody listens. "close" always follows.
+  client.on("error", (err: unknown) => logger.warn({ err }, "ws: connection error"));
   const rawRoom = reqUrl.searchParams.get("room");
   const roomId = (rawRoom ? await resolveRoomId(rawRoom) : null) ?? safeRoomId(rawRoom);
   const clientId = randomUUID().slice(0, 8);
@@ -137,19 +140,24 @@ async function processConnection(client: ClientState, reqUrl: URL, deps: Connect
   client.displayName = safeName(reqUrl.searchParams.get("name")); client.displayColor = safeColor(reqUrl.searchParams.get("color"));
   client.currentBranch = 'main'; client.currentHeadSha = null; client.shareScope = null; client.allowedBranches = null; client.allowedCommitSha = null;
 
-  const access = await authorizeClient(prisma, client, roomId, reqUrl.searchParams.get("invite"));
+  const access = await authorizeClient(client, roomId);
   if (!access.allowed) {
     logger.warn({ roomId, userId: client.userId, reason: access.reason }, "ws: access denied");
     deps.sendTo(client, { type: "error", code: "ACCESS_DENIED", reason: access.reason } as unknown as WsMessage);
     client.close(1008, "Access denied"); return;
   }
   client.role = access.role as ClientRole;
+  // The client may have gone while its access was checked; "close" has fired by then.
+  if (client.readyState === WebSocket.CLOSING || client.readyState === WebSocket.CLOSED) return;
 
-  if (await checkRoomCapacityAndRegister(client, roomId, clientId, deps)) return;
-  await finalizeConnection(client, roomId, clientId, connectionStartMs, deps);
+  if (!registerClient(client, roomId, clientId, deps)) return;
+  // Listen before anything else is awaited, so that no message or close is missed.
+  listenToClient(client, roomId, clientId, connectionStartMs, deps);
+  await deps.dbEnsureRoom(roomId, client.userId);
+  await welcomeClient(client, roomId, clientId, deps);
 }
 
-async function finalizeConnection(client: ClientState, roomId: string, clientId: string, connectionStartMs: number, deps: ConnectionHandlerDeps) {
+async function welcomeClient(client: ClientState, roomId: string, clientId: string, deps: ConnectionHandlerDeps) {
   deps.logger.info({ clientId, roomId, userId: client.userId ?? null }, "ws: client connected");
   void appendRoomEvent(roomId, "MEMBER_JOIN", client.userId, { displayName: client.displayName }).catch((err: unknown) => deps.logger.warn({ err }, "events: failed to append MEMBER_JOIN"));
 
@@ -162,17 +170,19 @@ async function finalizeConnection(client: ClientState, roomId: string, clientId:
   let snapshot: RoomSnapshot | undefined | null = deps.roomCache.get(roomId);
   if (!snapshot) { snapshot = await deps.dbLoadSnapshot(roomId, deps.prismaRead, deps.logger); if (snapshot) deps.roomCache.set(roomId, snapshot); }
   if (snapshot) {
-    if (client.shareScope === "COMMIT" && client.allowedCommitSha) deps.sendTo(client, { type: "fullsync", targetId: clientId, commits: { [client.allowedCommitSha]: snapshot.commits[client.allowedCommitSha] }, branches: {}, HEAD: client.allowedCommitSha, detached: client.allowedCommitSha } as unknown as WsMessage);
-    else deps.sendTo(client, { type: "fullsync", targetId: clientId, commits: snapshot.commits, branches: snapshot.branches, HEAD: snapshot.HEAD, detached: snapshot.detached } as unknown as WsMessage);
+    const { commits, branches, HEAD, detached } = scopeSnapshot(client, snapshot);
+    deps.sendTo(client, { type: "fullsync", targetId: clientId, commits, branches, HEAD, detached } as unknown as WsMessage);
   }
+}
 
+function listenToClient(client: ClientState, roomId: string, clientId: string, connectionStartMs: number, deps: ConnectionHandlerDeps) {
   client.on("message", (raw: unknown) => {
     void (async () => {
       try {
         const rawStr = String(raw);
         if (rawStr.length > deps.env.MAX_WS_PAYLOAD_BYTES) { deps.logger.warn({ clientId, roomId, size: rawStr.length }, "ws: message exceeds size limit"); deps.sendTo(client, { type: "error", code: "PAYLOAD_TOO_LARGE" } as unknown as WsMessage); client.close(1009, "Message too large"); return; }
         const parsed = JSON.parse(rawStr);
-        const messages: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+        const messages: unknown[] = Array.isArray(parsed) ? parsed.slice(0, MAX_MESSAGES_PER_FRAME) : [parsed];
         await Promise.all(messages.map(async (msg) => {
           const validated = InboundWsMessageSchema.safeParse(msg);
           if (!validated.success) { deps.logger.warn({ clientId, roomId, errors: validated.error.issues }, "ws: invalid message schema"); deps.sendTo(client, { type: "error", code: "INVALID_PAYLOAD" } as unknown as WsMessage); return; }
@@ -199,15 +209,16 @@ async function finalizeConnection(client: ClientState, roomId: string, clientId:
   });
 }
 
-async function checkRoomCapacityAndRegister(client: ClientState, roomId: string, clientId: string, deps: ConnectionHandlerDeps): Promise<boolean> {
+/** Adds the client to the room. Returns false, and closes the connection, when the room is full. */
+function registerClient(client: ClientState, roomId: string, clientId: string, deps: ConnectionHandlerDeps): boolean {
   const existingRoom = deps.rooms.get(roomId);
   if (existingRoom && existingRoom.size >= deps.env.MAX_CLIENTS_PER_ROOM) {
     deps.logger.warn({ roomId, currentSize: existingRoom.size, limit: deps.env.MAX_CLIENTS_PER_ROOM }, "ws: room at capacity, rejecting new connection");
     deps.sendTo(client, { type: "error", code: "ROOM_FULL", message: "This room is at capacity." } as unknown as WsMessage);
-    client.close(1008, "Room at capacity"); return true;
+    client.close(1008, "Room at capacity"); return false;
   }
   const ip = client._ip ?? "unknown"; deps.connectionsPerIp.set(ip, (deps.connectionsPerIp.get(ip) ?? 0) + 1);
   const room = deps.getRoom(roomId); room.set(clientId, client);
   if (deps.roomCleanupTimers.has(roomId)) { clearTimeout(deps.roomCleanupTimers.get(roomId)!); deps.roomCleanupTimers.delete(roomId); }
-  await deps.dbEnsureRoom(roomId, client.userId); return false;
+  return true;
 }

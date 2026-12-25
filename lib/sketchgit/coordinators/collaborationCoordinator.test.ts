@@ -43,7 +43,7 @@ function makeCtx(): AppContext {
     } as unknown as AppContext['canvas'],
     ws: {
       connect: vi.fn(),
-      isConnected: vi.fn().mockReturnValue(true),
+      isConnected: vi.fn().mockReturnValue(true), setIdentity: vi.fn(),
       send: vi.fn(),
     } as unknown as AppContext['ws'],
     collab: {
@@ -131,6 +131,8 @@ describe('CollaborationCoordinator', () => {
       (document.getElementById('nameInput') as HTMLInputElement).value = 'Dave';
       coord.setName();
       expect(ctx.collab.sendProfile).not.toHaveBeenCalled();
+      // The connection that is about to open announces the new name.
+      expect(ctx.ws.setIdentity).toHaveBeenCalledWith('Dave', expect.any(String));
     });
 
     it('closes the modal and keeps the default name when the input is empty', () => {

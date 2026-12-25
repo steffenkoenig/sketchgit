@@ -40,10 +40,6 @@ vi.mock('@/lib/server/commitValidation', () => ({
   validateCommitMessage: vi.fn().mockReturnValue(true),
 }));
 
-vi.mock('@/lib/cache/roomSnapshotCache', () => ({
-  createRoomSnapshotCache: vi.fn(() => ({ invalidate: vi.fn() })),
-}));
-
 import { GET, POST } from './route';
 import { prisma } from '@/lib/db/prisma';
 import { auth } from '@/lib/auth';

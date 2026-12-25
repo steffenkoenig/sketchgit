@@ -30,7 +30,7 @@ const mocks = vi.hoisted(() => {
   };
   const mockWs = {
     connect: vi.fn(), disconnect: vi.fn(), send: vi.fn(),
-    isConnected: vi.fn().mockReturnValue(true), name: 'User', color: '#7c6eff',
+    isConnected: vi.fn().mockReturnValue(true), setIdentity: vi.fn(), name: 'User', color: '#7c6eff',
     onMessage: null, onStatusChange: null,
   };
   const mockCollab = {

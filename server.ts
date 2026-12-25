@@ -33,6 +33,7 @@ import { wrapWithReadFallback } from "./lib/db/prisma.js";
 import { checkDbHealth } from "./lib/db/health.js";
 import { parseAllowedOrigins } from "./lib/server/allowedOrigins.js";
 import { parseCookies } from "./lib/server/cookieHelpers.js";
+import { mayReceive } from "./lib/server/wsScope.js";
 import { getGlobalPresence } from "./lib/server/presence.js";
 import { initRoomBroadcaster } from "./lib/server/wsRoomBroadcaster.js";
 import { shutdownTelemetry } from "./lib/telemetry.js";
@@ -52,7 +53,12 @@ const logger = pino({
   transport: dev ? { target: "pino-pretty", options: { colorize: true } } : undefined,
 });
 
-const app = next({ dev, hostname: host, port });
+// On the first HTTP request Next.js adds its own "upgrade" listener to the
+// server it runs on, and that listener ends every upgrade whose path matches a
+// route, /ws included. It gets a server that never listens instead; the
+// upgrade handler below decides what to pass on to it.
+const nextUpgrades = createServer();
+const app = next({ dev, hostname: host, port, httpServer: nextUpgrades });
 const handle = app.getRequestHandler();
 
 // ─── Database ────────────────────────────────────────────────────────────────
@@ -359,11 +365,16 @@ function broadcastLocalRoom(
   payload: WsMessage,
   excludeClientId: string | null = null,
 ): void {
+  // Commits are written by the route handlers, here or on another instance. The
+  // next client to join has to load the new state.
+  if (payload.type === "commit" || payload.type === "branch-update") roomCache.invalidate(roomId);
+
   const room = rooms.get(roomId);
   if (!room) return;
+  const sender = room.get(String(payload.senderId ?? excludeClientId ?? ""));
   for (const [clientId, client] of room.entries()) {
     if (excludeClientId && clientId === excludeClientId) continue;
-    sendTo(client, payload);
+    if (mayReceive(client, payload, sender)) sendTo(client, payload);
   }
 }
 
@@ -491,14 +502,14 @@ initRoomBroadcaster({
 
 // ─── Session parsing ──────────────────────────────────────────────────────────
 
+const SESSION_COOKIE_NAMES = ["__Secure-authjs.session-token", "authjs.session-token"];
+
 export async function resolveUserId(req: IncomingMessage): Promise<string | null> {
   try {
     const { decode } = await import("@auth/core/jwt");
     const cookies = parseCookies(req.headers["cookie"]);
-    const tokenName =
-      env.NODE_ENV === "production"
-        ? "__Secure-authjs.session-token"
-        : "authjs.session-token";
+    // Auth.js picks the name by protocol: plain HTTP deployments have no __Secure- cookie.
+    const tokenName = SESSION_COOKIE_NAMES.find((name) => cookies[name]) ?? "";
     const token = cookies[tokenName];
     if (!token) return null;
     const decoded = await decode({
@@ -665,6 +676,8 @@ void app.prepare()
     });
     const wss = new WebSocketServer({
       noServer: true,
+      // Slightly larger messages still reach the handler, which answers with a reason (UTF-8 takes up to 4 bytes).
+      maxPayload: env.MAX_WS_PAYLOAD_BYTES * 4,
       /**
        * P059 – perMessageDeflate: enable RFC 7692 permessage-deflate extension.
        *
@@ -698,6 +711,8 @@ void app.prepare()
     });
 
     server.on("upgrade", (req: IncomingMessage, socket, head) => {
+      // Without a listener, a connection lost during the checks below would end the process.
+      socket.on("error", (err) => logger.warn({ err }, "ws: socket error during upgrade"));
       void (async () => {
         // Reject immediately if the Host header is absent – without it we cannot
         // construct a valid URL, and a missing Host is itself a malformed request.
@@ -720,7 +735,9 @@ void app.prepare()
         }
 
         if (reqUrl.pathname !== "/ws") {
-          socket.destroy();
+          // In development the browser loads code changes through a socket of Next.js.
+          const isPassedOn = dev && reqUrl.pathname.startsWith("/_next/") && nextUpgrades.emit("upgrade", req, socket, head);
+          if (!isPassedOn) socket.destroy();
           return;
         }
 

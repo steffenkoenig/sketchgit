@@ -66,6 +66,12 @@ export class WsClient {
   get name(): string { return this.myName; }
   get color(): string { return this.myColor; }
 
+  /** Change the name and colour used from now on, including for the next connection. */
+  setIdentity(name: string, color: string): void {
+    this.myName = name;
+    this.myColor = color;
+  }
+
   // ── Heartbeat state ───────────────────────────────────────────────────────
   private heartbeatTimer: ReturnType<typeof setTimeout> | null = null;
 

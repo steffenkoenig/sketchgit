@@ -535,7 +535,7 @@ function CollabActions({ call, t }: { call: SketchGitCall; t: (key: string) => s
   return (
     <>
       <div className="avatar-row" id="avatarRow" aria-label="Connected peers" role="list"></div>
-      <div className="live-ind" id="liveInd" style={{ display: "none" }} aria-label="Live collaboration active" aria-live="polite"></div>
+      <div className="live-ind" id="liveInd" style={{ display: "none" }} role="status" aria-label="Live collaboration active" aria-live="polite"></div>
       <button
         className="topbtn"
         onClick={() => call("toggleCollabPanel")}

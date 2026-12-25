@@ -236,12 +236,12 @@ export class CollaborationManager {
         // Announce profile via REST so the server can update WS client state.
         const gitStateForProfile = this.cb.getGitState();
         const profileBranch = gitStateForProfile.detached ? undefined : gitStateForProfile.HEAD;
-        const initHeadSha = profileBranch ? (gitStateForProfile.branches[profileBranch] ?? null) : null;
-        this._postEvent('profile', {
-          name: this.ws.name,
-          color: this.ws.color,
-          ...(profileBranch ? { branch: profileBranch, headSha: initHeadSha } : {}),
-        });
+        this.sendProfile(
+          this.ws.name,
+          this.ws.color,
+          profileBranch,
+          profileBranch ? gitStateForProfile.branches[profileBranch] : undefined,
+        );
         // fullsync-request stays as WS (peer-to-peer canvas state sync)
         this.ws.send({ type: 'fullsync-request', senderId: this.wsClientId });
 
@@ -751,6 +751,8 @@ export class CollaborationManager {
       for (const c of others.slice(0, 4)) {
         const av = document.createElement('div');
         av.className = 'av';
+        av.setAttribute('role', 'listitem');
+        av.setAttribute('aria-label', c.name || 'User');
         av.style.background = c.color || '#7c6eff';
         av.textContent = (c.name || 'U').slice(0, 1).toUpperCase();
         row.appendChild(av);

@@ -14,22 +14,54 @@ function buildAxe(page: import("@playwright/test").Page) {
     .exclude("canvas");
 }
 
+/** Opens the app and waits until it runs; the server-rendered shell alone lacks most content. */
+async function openApp(page: import("@playwright/test").Page, path = "/") {
+  await page.goto(path);
+  await expect(page.locator("#liveInd")).toBeVisible({ timeout: 20_000 });
+}
+
 test.describe("Accessibility – canvas app shell", () => {
   test("home page (anonymous room) has no WCAG 2.1 AA violations", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator("canvas").first()).toBeVisible({ timeout: 10_000 });
+    await openApp(page);
     const results = await buildAxe(page).analyze();
     expect(results.violations).toEqual([]);
   });
 
   test("commit modal has no WCAG 2.1 AA violations while open", async ({ page }) => {
-    await page.goto("/");
-    await expect(page.locator("canvas").first()).toBeVisible({ timeout: 10_000 });
+    await openApp(page);
 
     const commitBtn = page.getByRole("button", { name: /commit/i }).first();
     await commitBtn.click();
+    await expect(page.locator("#commitModal")).toBeVisible();
 
     const results = await buildAxe(page).analyze();
     expect(results.violations).toEqual([]);
+  });
+
+  test("dark theme has no WCAG 2.1 AA violations", async ({ page, context, baseURL }) => {
+    await context.addCookies([{ name: "THEME", value: "dark", url: baseURL! }]);
+    await openApp(page);
+    const results = await buildAxe(page).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test("room with another person has no WCAG 2.1 AA violations", async ({ page, context }) => {
+    const path = `/?room=a11y-${Date.now()}`;
+    await openApp(page, path);
+    await openApp(await context.newPage(), path);
+    await expect(page.locator("#avatarRow").getByRole("listitem")).toHaveText("E");
+    const results = await buildAxe(page).analyze();
+    expect(results.violations).toEqual([]);
+  });
+
+  test.describe("first visit", () => {
+    test.use({ storageState: { cookies: [], origins: [] } });
+
+    test("name dialog has no WCAG 2.1 AA violations", async ({ page }) => {
+      await openApp(page);
+      await expect(page.locator("#nameModal")).toBeVisible();
+      const results = await buildAxe(page).analyze();
+      expect(results.violations).toEqual([]);
+    });
   });
 });

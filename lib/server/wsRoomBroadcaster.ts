@@ -2,10 +2,12 @@
  * wsRoomBroadcaster – shared singleton that allows Next.js API route handlers
  * to broadcast WebSocket messages to connected room clients.
  *
- * Because server.ts (which holds the WebSocket server and the rooms Map) and
- * Next.js API routes run in the same Node.js process, we can share state via
- * a module-level registry.  server.ts calls `initRoomBroadcaster()` once
- * during startup; API routes then call `broadcastToRoom()` freely.
+ * server.ts (which holds the WebSocket server and the rooms Map) and the
+ * Next.js API routes run in the same Node.js process, but not in the same
+ * module graph: Next.js bundles the routes, with their own copy of this module.
+ * The registry therefore lives on `globalThis`. server.ts calls
+ * `initRoomBroadcaster()` once during startup; API routes then call
+ * `broadcastToRoom()` freely.
  *
  * When the broadcaster has not been initialised (e.g. in unit tests) the
  * functions are no-ops so routes remain testable without a live WS server.
@@ -52,16 +54,16 @@ export interface RoomBroadcasterHandlers {
   updateClientRole: (roomId: string, userId: string, role: string) => void;
 }
 
-// ─── Module-level registry ────────────────────────────────────────────────────
+// ─── Process-wide registry ────────────────────────────────────────────────────
 
-let _handlers: RoomBroadcasterHandlers | null = null;
+const registry = globalThis as typeof globalThis & { __sketchgitRoomBroadcaster?: RoomBroadcasterHandlers };
 
 /**
  * Register the broadcast handlers.  Called once from server.ts after the
  * WebSocket server and rooms Map are initialised.
  */
 export function initRoomBroadcaster(handlers: RoomBroadcasterHandlers): void {
-  _handlers = handlers;
+  registry.__sketchgitRoomBroadcaster = handlers;
 }
 
 /**
@@ -74,7 +76,7 @@ export function broadcastToRoom(
   message: WsMessage,
   excludeClientId?: string | null,
 ): void {
-  _handlers?.broadcast(roomId, message, excludeClientId);
+  registry.__sketchgitRoomBroadcaster?.broadcast(roomId, message, excludeClientId);
 }
 
 /**
@@ -87,15 +89,15 @@ export function updateWsClientState(
   clientId: string,
   updates: WsClientStateUpdate,
 ): void {
-  _handlers?.updateClient(roomId, clientId, updates);
+  registry.__sketchgitRoomBroadcaster?.updateClient(roomId, clientId, updates);
 }
 
 /** Schedule a debounced presence broadcast for a room. */
 export function schedulePresenceBroadcast(roomId: string): void {
-  _handlers?.schedulePresence(roomId);
+  registry.__sketchgitRoomBroadcaster?.schedulePresence(roomId);
 }
 
 /** P091 – Update a user's in-memory role and notify their connected client(s). */
 export function updateClientRole(roomId: string, userId: string, role: string): void {
-  _handlers?.updateClientRole(roomId, userId, role);
+  registry.__sketchgitRoomBroadcaster?.updateClientRole(roomId, userId, role);
 }
