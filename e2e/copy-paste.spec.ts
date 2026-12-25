@@ -46,6 +46,7 @@ test('objects can be copied, cut, duplicated and pasted into another room', asyn
   await page.keyboard.press('ControlOrMeta+x');
   expect(await objectsOf(page)).toEqual(pasted);
 
+  // Without a click first: the keys work as soon as the page is open.
   const other = await context.newPage();
   await openApp(other);
   await other.keyboard.press('ControlOrMeta+v');
