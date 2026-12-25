@@ -40,9 +40,9 @@ export function RoomSettingsModal({ isOpen, onClose, roomId }: RoomSettingsModal
   // P093 accessibility requirement — same focus-trap/Escape-key handling
   // the vanilla-DOM modals already have (lib/sketchgit/ui/modals.ts).
   useEffect(() => {
-    if (isOpen) openModal(MODAL_ID);
+    if (isOpen) openModal(MODAL_ID, onClose);
     else closeModal(MODAL_ID);
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   const resolveApiError = useCallback(
     (err: { code?: string; message?: string }): string => {

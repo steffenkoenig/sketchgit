@@ -13,6 +13,7 @@
  */
 
 import { AppContext } from './appContext';
+import type { CompareRequest } from '../types';
 import { showToast } from '../ui/toast';
 import { openModal, closeModal } from '../ui/modals';
 
@@ -63,7 +64,7 @@ export class CommitCoordinator {
     const popup = document.getElementById('commit-popup');
     if (popup) {
       popup.classList.add('open');
-      const pw = 230, ph = 180;
+      const pw = popup.offsetWidth, ph = popup.offsetHeight;
       let x = screenX - pw / 2;
       let y = screenY - ph - 14;
       x = Math.max(8, Math.min(x, window.innerWidth - pw - 8));
@@ -109,6 +110,22 @@ export class CommitCoordinator {
     showToast('⤵ Viewing commit ' + sha.slice(0, 7) + ' — draw to auto-create a branch');
     // P053 – notify peers of detached HEAD checkout
     collab.sendBranchUpdate(null, sha, { detached: true });
+  }
+
+  /** Show what the commit in the popup changed. The dialog is part of the React shell. */
+  cpCompare(): void {
+    if (!this.popupSHA) return;
+    const { git, canvas } = this.ctx;
+    const commit = git.commits[this.popupSHA];
+    this.closeCommitPopup();
+    const detail: CompareRequest = {
+      message: commit.message,
+      commit: commit.canvas,
+      // For a merge this is the branch that was merged into.
+      previous: git.commits[commit.parents[0]]?.canvas ?? null,
+      current: canvas.getCanvasData(),
+    };
+    document.dispatchEvent(new CustomEvent('sketchgit:openCompareModal', { detail }));
   }
 
   /** Open the branch-create modal from the current popup commit. */

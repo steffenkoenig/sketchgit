@@ -123,6 +123,39 @@ describe('CommitCoordinator', () => {
 
   // ─── cpCheckout ───────────────────────────────────────────────────────────
 
+  describe('cpCompare()', () => {
+    const requests: unknown[] = [];
+    const listen = (e: Event) => { requests.push((e as CustomEvent).detail); };
+    beforeEach(() => {
+      requests.length = 0;
+      document.addEventListener('sketchgit:openCompareModal', listen);
+      return () => document.removeEventListener('sketchgit:openCompareModal', listen);
+    });
+
+    it('does nothing if no popup is open', () => {
+      coord.cpCompare();
+      expect(requests).toEqual([]);
+    });
+
+    it('asks for the comparison with the version before and with the canvas', () => {
+      (ctx.git.commits as Record<string, unknown>).sha1 = {
+        sha: 'sha1', message: 'Second', branch: 'main', ts: 0, canvas: '{"objects":[1]}', parents: ['sha0', 'other'],
+      };
+      coord.openCommitPopup('sha1', 100, 100);
+      coord.cpCompare();
+      expect(requests).toEqual([
+        { message: 'Second', commit: '{"objects":[1]}', previous: '{}', current: '{"objects":[]}' },
+      ]);
+      expect(document.getElementById('commit-popup')?.classList.contains('open')).toBe(false);
+    });
+
+    it('has no version before the first commit', () => {
+      coord.openCommitPopup('sha0', 100, 100);
+      coord.cpCompare();
+      expect(requests).toMatchObject([{ previous: null }]);
+    });
+  });
+
   describe('cpCheckout()', () => {
     it('does nothing if no popup is open', () => {
       coord.cpCheckout();

@@ -42,9 +42,9 @@ export function ShapeLibraryModal({ isOpen, onClose, pendingSave, call }: ShapeL
   const [busyId, setBusyId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (isOpen) openModal(MODAL_ID);
+    if (isOpen) openModal(MODAL_ID, onClose);
     else closeModal(MODAL_ID);
-  }, [isOpen]);
+  }, [isOpen, onClose]);
 
   const refresh = useCallback(() => {
     setLoading(true);

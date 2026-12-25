@@ -41,6 +41,16 @@ export interface Commit {
   isMerge: boolean;
 }
 
+/** What the dialog that compares versions needs; every version as canvas JSON. */
+export interface CompareRequest {
+  message: string;
+  commit: string;
+  /** The version before the commit; null for the first commit. */
+  previous: string | null;
+  /** What is on the canvas now, committed or not. */
+  current: string;
+}
+
 // ─── 3-way merge ─────────────────────────────────────────────────────────────
 
 /**

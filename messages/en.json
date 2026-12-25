@@ -211,7 +211,27 @@
     "message": "This site uses only technically necessary cookies. No consent is required.",
     "dismiss": "Got it"
   },
+  "compare": {
+    "title": "What changed",
+    "mode": "Compare with",
+    "withPrevious": "Compared with the version before",
+    "withCurrent": "Compared with the canvas now",
+    "before": "Before",
+    "after": "After",
+    "commit": "In this commit",
+    "now": "On the canvas now",
+    "added": "{count, plural, one {# new object} other {# new objects}}",
+    "changed": "{count, plural, one {# changed object} other {# changed objects}}",
+    "removed": "{count, plural, one {# removed object} other {# removed objects}}",
+    "background": "Other background",
+    "order": "Other order of the layers",
+    "same": "There is no difference.",
+    "loading": "Comparing…",
+    "failed": "The two versions could not be compared.",
+    "close": "Close"
+  },
   "commitPopup": {
+    "compare": "± What changed",
     "headBadge": "\u25c9 HEAD",
     "view": "\u2935 View this commit",
     "newBranch": "\u2387 New branch from here",

@@ -29,8 +29,12 @@ interface ModalState {
 
 const openModalState = new WeakMap<HTMLElement, ModalState>();
 
-/** Add the `open` class to make an overlay modal visible. */
-export function openModal(id: string): void {
+/**
+ * Add the `open` class to make an overlay modal visible.
+ * @param onEscape closes a dialog whose state is in React. Without it React would go on thinking
+ *   that the dialog is open, and it could not be opened again.
+ */
+export function openModal(id: string, onEscape: () => void = () => closeModal(id)): void {
   const el = document.getElementById(id);
   if (!el) return;
 
@@ -63,7 +67,7 @@ export function openModal(id: string): void {
   const focusTrapHandler = (e: KeyboardEvent) => {
     if (e.key === 'Escape') {
       e.preventDefault();
-      closeModal(id);
+      onEscape();
       return;
     }
 

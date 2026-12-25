@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { openModal, closeModal } from './modals';
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -34,6 +34,14 @@ describe('openModal', () => {
   it('moves focus to the first focusable child inside the modal', () => {
     openModal('test-modal');
     expect(document.activeElement).toBe(document.getElementById('modal-btn'));
+  });
+
+  it('leaves closing with Escape to the caller who asked for it', () => {
+    const onEscape = vi.fn();
+    openModal('test-modal', onEscape);
+    fireKeydown(document.getElementById('test-modal')!, 'Escape');
+    expect(onEscape).toHaveBeenCalledOnce();
+    expect(document.getElementById('test-modal')?.classList.contains('open')).toBe(true);
   });
 
   it('opens multiple different modals without error', () => {
