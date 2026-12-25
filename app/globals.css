@@ -214,8 +214,9 @@ canvas{position:absolute;top:0;left:0}
 }
 
 /* ===== MODALS ===== */
-.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:1000;opacity:0;pointer-events:none;transition:opacity .2s}
-.overlay.open{opacity:1;pointer-events:all}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.75);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;z-index:1000;opacity:0;pointer-events:none;visibility:hidden;transition:opacity .2s,visibility 0s .2s}
+/* Hidden and not only transparent: the fields of a closed dialog must not have the focus. */
+.overlay.open{opacity:1;pointer-events:all;visibility:visible;transition:opacity .2s}
 .modal{background:var(--s2);border:1px solid var(--bdr2);border-radius:14px;padding:22px;min-width:340px;max-width:460px;width:90%;transform:translateY(8px) scale(.97);transition:transform .2s}
 .overlay.open .modal{transform:none}
 .modal h2{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}

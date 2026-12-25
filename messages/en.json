@@ -68,6 +68,7 @@
     "mermaidRender": "Render Diagram",
     "linkPlaceholder": "https://\u2026",
     "groupingAndAlignment": "Grouping & Alignment",
+    "duplicate": "Duplicate",
     "groupObjects": "Group Objects",
     "ungroupObjects": "Ungroup Objects",
     "alignLeft": "Align Left",

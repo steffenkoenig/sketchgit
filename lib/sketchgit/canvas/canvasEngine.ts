@@ -30,6 +30,8 @@ import {
 import type { TPointerEventInfo, XY, TMat2D } from 'fabric';
 
 import { ensureObjId } from '../git/objectIdTracker';
+import { isViewer, listenToClipboard } from './clipboardEvents';
+import { COPY_OFFSET, copiesOf, type Box, type CopiedObjects } from './copies';
 import { CANVAS_JSON_SCHEMA_VERSION } from '../git/canvasSchemaVersion';
 import { migrateCanvasJson } from '../git/canvasSchemaMigrations';
 import { logger } from '../logger';
@@ -79,6 +81,7 @@ export class CanvasEngine {
   // ── P020: Bound listener references for proper cleanup ───────────────────
   private boundResize: (() => void) | null = null;
   private boundKeydown: ((e: KeyboardEvent) => void) | null = null;
+  private stopClipboard: (() => void) | null = null;
   private boundContextMenu: ((e: MouseEvent) => void) | null = null;
 
   // ── P067: Remote object locks (clientId → { objectIds, color, origStyles }) ─
@@ -276,6 +279,7 @@ export class CanvasEngine {
 
     window.addEventListener('resize', this.boundResize);
     window.addEventListener('keydown', this.boundKeydown);
+    this.stopClipboard = listenToClipboard(this);
 
     // P085 – Pinch-to-zoom: attach touch listeners on the canvas wrapper so
     // that a two-finger pinch gesture zooms the Fabric.js canvas.  Fabric.js v7
@@ -294,6 +298,8 @@ export class CanvasEngine {
       window.removeEventListener('resize', this.boundResize);
       this.boundResize = null;
     }
+    this.stopClipboard?.();
+    this.stopClipboard = null;
     if (this.boundKeydown) {
       window.removeEventListener('keydown', this.boundKeydown);
       this.boundKeydown = null;
@@ -437,46 +443,75 @@ export class CanvasEngine {
 
   /**
    * P095 – Serialise the current selection (one or more objects) for saving
-   * as a reusable shape template. Returns null when nothing is selected.
-   * Object positions are kept as-is (absolute canvas coordinates); the
-   * server strips `_id` and validates the payload before persisting it.
+   * as a reusable shape template or for copying. Returns null when nothing is
+   * selected. Positions are absolute canvas coordinates; the server strips
+   * `_id` from templates and validates the payload before persisting it.
    */
-  getSelectionData(): { objects: object[] } | null {
+  getSelectionData(): { objects: Record<string, unknown>[] } | null {
     if (!this.canvas) return null;
     const active = this.canvas.getActiveObjects();
     if (active.length === 0) return null;
-    active.forEach((o: FabricObject) => ensureObjId(o));
-    return { objects: active.map((o) => o.toObject(CanvasEngine.CUSTOM_PROPERTIES)) };
+    const ids = new Set(active.map((o: FabricObject) => ensureObjId(o)));
+    if (active.length === 1) {
+      return { objects: [active[0].toObject(CanvasEngine.CUSTOM_PROPERTIES) as Record<string, unknown>] };
+    }
+    // While several objects are selected their own position is relative to the selection. Only the
+    // canvas serialises them with absolute positions, and in the order in which they are drawn.
+    const all = this.canvas.toObject(CanvasEngine.CUSTOM_PROPERTIES) as { objects: Record<string, unknown>[] };
+    return { objects: all.objects.filter((o) => ids.has(String(o._id))) };
   }
 
   /**
    * P095 – Instantiate a saved shape template onto the canvas. `canvasJson`
    * is the sanitized `{ objects: [...] }` payload returned by
-   * GET /api/templates/[id] (server-stripped of `_id`; reassigned here via
-   * the same object:added → ensureObjId() listener used everywhere else).
-   * New objects are offset from their saved position so a repeated paste
-   * doesn't stack exactly on top of the previous one.
+   * GET /api/templates/[id].
    */
   async instantiateTemplate(canvasJson: { objects: unknown[] }): Promise<void> {
-    if (!this.canvas) return;
-    const rawObjects = (canvasJson.objects ?? []) as Array<Record<string, unknown>>;
-    if (rawObjects.length === 0) return;
+    const objects = (canvasJson.objects ?? []) as Array<Record<string, unknown>>;
+    await this.addCopies(objects, { x: COPY_OFFSET, y: COPY_OFFSET });
+  }
+
+  // ── Copy and paste, see clipboardEvents.ts ────────────────────────────────
+
+  copySelection(): CopiedObjects | null {
+    const selection = this.getSelectionData();
+    return selection && { ...selection, bounds: this.canvas?.getActiveObject()?.getBoundingRect() };
+  }
+
+  async duplicateSelection(): Promise<void> {
+    const selection = this.getSelectionData();
+    if (selection) await this.addCopies(selection.objects, { x: COPY_OFFSET, y: COPY_OFFSET });
+  }
+
+  /** The visible part of the canvas. */
+  getView(): Box {
+    const corners = this.canvas?.vptCoords;
+    if (!corners) return { left: 0, top: 0, width: this.canvas?.getWidth() ?? 0, height: this.canvas?.getHeight() ?? 0 };
+    const { tl, br } = corners;
+    return { left: tl.x, top: tl.y, width: br.x - tl.x, height: br.y - tl.y };
+  }
+
+  /** Add new objects like the given ones, moved by `by`, and select them. */
+  async addCopies(objects: Record<string, unknown>[], by: XY): Promise<void> {
+    if (!this.canvas || objects.length === 0) return;
+    let enlivened: FabricObject[];
+    try {
+      enlivened = (await util.enlivenObjects(copiesOf(objects, by))) as FabricObject[];
+    } catch (err: unknown) {
+      logger.warn({ err }, 'addCopies: could not create the objects');
+      return;
+    }
 
     this.pushHistory();
-
-    const OFFSET = 24;
-    const prepared = rawObjects.map((o) => {
-      const { _id: _unused, ...rest } = o;
-      const left = typeof rest.left === 'number' ? rest.left : 0;
-      const top = typeof rest.top === 'number' ? rest.top : 0;
-      return { ...rest, left: left + OFFSET, top: top + OFFSET };
-    });
-
-    const enlivened = (await util.enlivenObjects(prepared)) as FabricObject[];
+    this.canvas.discardActiveObject();
     for (const obj of enlivened) {
       ensureObjId(obj);
       this.canvas.add(obj);
     }
+    this.applyStrokeUniformToAll();
+    this.postLoadApplyEndpointControls();
+    // Only the select tool can move what was just added.
+    if (this.currentTool !== 'select') this.setTool('select');
 
     if (enlivened.length > 1) {
       const selection = new ActiveSelection(enlivened, { canvas: this.canvas });
@@ -1225,6 +1260,16 @@ export class CanvasEngine {
       this.redo();
       return true;
     }
+    if ((e.ctrlKey || e.metaKey) && k === 'd') {
+      e.preventDefault();
+      void this.duplicateSelection();
+      return true;
+    }
+    if ((e.ctrlKey || e.metaKey) && k === 'a') {
+      e.preventDefault();
+      this.selectAll();
+      return true;
+    }
     if (k === 'delete' || k === 'backspace') {
       this.deleteSelection();
       return true;
@@ -1232,7 +1277,7 @@ export class CanvasEngine {
     // P096 – toggles the minimap; dispatched as a custom event (same pattern
     // as the modal-opening shortcuts elsewhere) rather than a constructor
     // callback, since the minimap is pure UI state the engine doesn't own.
-    if (k === 'n') {
+    if (k === 'n' && !e.ctrlKey && !e.metaKey) {
       document.dispatchEvent(new CustomEvent('sketchgit:toggleMinimap'));
       return true;
     }
@@ -1244,8 +1289,12 @@ export class CanvasEngine {
     if (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA') return;
     const k = e.key.toLowerCase();
 
-    if (this.handleToolShortcuts(k)) return;
-    if (this.handleZoomShortcuts(k)) return;
+    // Ctrl+R, Ctrl+S or Ctrl+0 belong to the browser, they must not change the tool or the zoom.
+    const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
+    if (!hasModifier && this.handleZoomShortcuts(k)) return;
+    // Somebody who may only look can use the zoom and the minimap, but not edit with the keys.
+    if (isViewer() && k !== 'n') return;
+    if (!hasModifier && this.handleToolShortcuts(k)) return;
     this.handleActionShortcuts(e, k);
   }
 
@@ -1866,6 +1915,18 @@ export class CanvasEngine {
   // ── Grouping and Alignment ──────────────────────────────────────────────
 
 
+  selectAll(): void {
+    if (!this.canvas) return;
+    const objects = this.canvas.getObjects().filter((o: FabricObject) => o.selectable !== false);
+    if (objects.length === 0) return;
+    if (this.currentTool !== 'select') this.setTool('select');
+    this.canvas.discardActiveObject();
+    this.canvas.setActiveObject(
+      objects.length === 1 ? objects[0] : new ActiveSelection(objects, { canvas: this.canvas }),
+    );
+    this.canvas.requestRenderAll();
+  }
+
   deleteSelection(): void {
     const objs = this.canvas?.getActiveObjects();
     if (objs && objs.length > 0) {
@@ -2047,10 +2108,7 @@ export class CanvasEngine {
       };
     }
 
-    const vpt = this.canvas.vptCoords;
-    const viewport = vpt
-      ? { left: vpt.tl.x, top: vpt.tl.y, width: vpt.br.x - vpt.tl.x, height: vpt.br.y - vpt.tl.y }
-      : { left: 0, top: 0, width: this.canvas.getWidth(), height: this.canvas.getHeight() };
+    const viewport = this.getView();
 
     return { worldBounds, viewport };
   }

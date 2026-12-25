@@ -30,9 +30,15 @@ test.describe("Accessibility – canvas app shell", () => {
   test("commit modal has no WCAG 2.1 AA violations while open", async ({ page }) => {
     await openApp(page);
 
-    const commitBtn = page.getByRole("button", { name: /commit/i }).first();
-    await commitBtn.click();
+    // Without a change there is nothing to commit and the dialog stays closed.
+    await page.locator("#trect").click();
+    await page.mouse.move(300, 200);
+    await page.mouse.down();
+    await page.mouse.move(380, 260, { steps: 4 });
+    await page.mouse.up();
+    await page.locator("#commitBtn").click();
     await expect(page.locator("#commitModal")).toBeVisible();
+    await expect(page.locator("#commitModal")).toHaveCSS("opacity", "1");
 
     const results = await buildAxe(page).analyze();
     expect(results.violations).toEqual([]);

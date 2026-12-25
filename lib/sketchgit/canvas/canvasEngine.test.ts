@@ -138,7 +138,7 @@ vi.mock('fabric', () => ({
   },
 }));
 
-import { Canvas, Rect, Ellipse, Line, Path, Polyline, IText, Polygon, Group, FabricObject, util } from 'fabric';
+import { Canvas, Rect, Ellipse, Line, Path, Polyline, IText, Polygon, Group, FabricObject, ActiveSelection, util } from 'fabric';
 import { CanvasEngine } from './canvasEngine';
 import { SnappingManager } from './snappingLogic';
 import { nearestPointOnBounds } from './snapEngine';
@@ -636,6 +636,60 @@ describe('CanvasEngine – keyboard shortcuts', () => {
     expect(mockCanvasInstance.remove).toHaveBeenCalledWith(obj1, obj2, obj3);
     expect(mockCanvasInstance.discardActiveObject).toHaveBeenCalled();
     expect(onBroadcastDraw).toHaveBeenCalled();
+  });
+
+  it('leaves shortcuts of the browser alone', () => {
+    const { engine } = makeEngine();
+    engine.init();
+    engine.setTool('pen');
+    for (const key of ['r', 's', 't', '0', '+', 'n']) pressKey(engine, key, { ctrlKey: true });
+    expect(engine.currentTool).toBe('pen');
+    expect(mockCanvasInstance.setZoom).not.toHaveBeenCalled();
+  });
+
+  it('Ctrl+D duplicates the selection beside the original', async () => {
+    const rect = makeFabricObject({ _id: 'r1' });
+    rect.toObject = vi.fn().mockReturnValue({ type: 'rect', _id: 'r1', left: 1, top: 2 });
+    mockCanvasInstance.getActiveObjects.mockReturnValue([rect]);
+    const { engine, onBroadcastDraw } = makeEngine();
+    engine.init();
+    pressKey(engine, 'd', { ctrlKey: true });
+    await vi.waitFor(() => expect(onBroadcastDraw).toHaveBeenCalledWith(true));
+    expect(util.enlivenObjects).toHaveBeenLastCalledWith([
+      { type: 'rect', left: 25, top: 26, _id: expect.stringMatching(/^obj_/) },
+    ]);
+    expect(engine.currentTool).toBe('select');
+  });
+
+  it('Ctrl+A selects everything that can be selected', () => {
+    const [first, second, locked] = [true, true, false].map((selectable) => makeFabricObject({ selectable }));
+    mockCanvasInstance.getObjects.mockReturnValue([first, locked]);
+    const { engine } = makeEngine();
+    engine.init();
+    pressKey(engine, 'a', { metaKey: true });
+    expect(mockCanvasInstance.setActiveObject).toHaveBeenLastCalledWith(first);
+
+    mockCanvasInstance.getObjects.mockReturnValue([first, second, locked]);
+    pressKey(engine, 'a', { ctrlKey: true });
+    expect(ActiveSelection).toHaveBeenLastCalledWith([first, second], expect.anything());
+  });
+
+  it('lets a viewer zoom, but not edit', () => {
+    mockCanvasInstance.getActiveObjects.mockReturnValue([makeFabricObject()]);
+    const { engine } = makeEngine();
+    engine.init();
+    document.body.classList.add('role-viewer');
+    try {
+      const tool = engine.currentTool;
+      pressKey(engine, 'r');
+      pressKey(engine, 'Delete');
+      expect(engine.currentTool).toBe(tool);
+      expect(mockCanvasInstance.remove).not.toHaveBeenCalled();
+      pressKey(engine, '+');
+      expect(mockCanvasInstance.setZoom).toHaveBeenCalled();
+    } finally {
+      document.body.classList.remove('role-viewer');
+    }
   });
 
   it('ignores keystrokes in INPUT elements', () => {
@@ -3459,6 +3513,15 @@ describe('CanvasEngine – shape templates (P095)', () => {
       expect(result).toEqual({ objects: [{ type: 'rect', left: 5, top: 5 }] });
     });
 
+    it('takes the absolute positions of several objects from the canvas', () => {
+      const { engine } = makeEngine();
+      engine.init();
+      mockCanvasInstance.getActiveObjects.mockReturnValue([makeFabricObject({ _id: 'b' }), makeFabricObject({ _id: 'a' })]);
+      const [a, b, c] = ['a', 'b', 'c'].map((id, index) => ({ type: 'rect', _id: id, left: index }));
+      mockCanvasInstance.toObject.mockReturnValueOnce({ objects: [a, b, c] });
+      expect(engine.getSelectionData()).toEqual({ objects: [a, b] });
+    });
+
     it('assigns an _id to any not-yet-tracked selected object before serialising', () => {
       const { engine } = makeEngine();
       engine.init();
@@ -3487,7 +3550,9 @@ describe('CanvasEngine – shape templates (P095)', () => {
 
       await engine.instantiateTemplate({ objects: [{ type: 'rect', left: 10, top: 20 }] });
 
-      expect(util.enlivenObjects).toHaveBeenCalledWith([{ type: 'rect', left: 34, top: 44 }]);
+      expect(util.enlivenObjects).toHaveBeenCalledWith([
+        { type: 'rect', left: 34, top: 44, _id: expect.stringMatching(/^obj_/) },
+      ]);
       expect(mockCanvasInstance.add).toHaveBeenCalledTimes(1);
       expect(mockCanvasInstance.setActiveObject).toHaveBeenCalledTimes(1);
       expect((engine as any).pushHistory).toHaveBeenCalled();
@@ -3512,14 +3577,16 @@ describe('CanvasEngine – shape templates (P095)', () => {
       expect(mockCanvasInstance.setActiveObject).toHaveBeenCalledTimes(1);
     });
 
-    it('strips _id from enlivened objects before assigning a fresh one', async () => {
+    it('gives the objects new ids', async () => {
       const { engine } = makeEngine();
       engine.init();
       (engine as any).pushHistory = vi.fn();
 
       await engine.instantiateTemplate({ objects: [{ type: 'rect', _id: 'leaked_id', left: 0, top: 0 }] });
 
-      expect(util.enlivenObjects).toHaveBeenCalledWith([{ type: 'rect', left: 24, top: 24 }]);
+      expect(util.enlivenObjects).toHaveBeenCalledWith([
+        { type: 'rect', left: 24, top: 24, _id: expect.stringMatching(/^obj_/) },
+      ]);
     });
   });
 });

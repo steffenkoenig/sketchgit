@@ -37,4 +37,20 @@ test.describe('Canvas – draw and commit', () => {
     // Verify the toolbar is still visible (app did not crash)
     await expect(page.locator('canvas').first()).toBeVisible();
   });
+
+  test('the keys select a tool right after loading and after a dialog', async ({ page }) => {
+    await openApp(page);
+    await page.keyboard.press('r');
+    await expect(page.locator('#trect')).toHaveAttribute('aria-pressed', 'true');
+
+    await page.mouse.move(300, 200);
+    await page.mouse.down();
+    await page.mouse.move(380, 260, { steps: 4 });
+    await page.mouse.up();
+    await page.locator('#commitBtn').click();
+    await page.locator('#commitMsg').fill('text');
+    await page.getByRole('dialog').getByRole('button', { name: /cancel/i }).click();
+    await page.keyboard.press('l');
+    await expect(page.locator('#tline')).toHaveAttribute('aria-pressed', 'true');
+  });
 });
