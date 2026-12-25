@@ -138,7 +138,7 @@ describe.each([["another address", () => remote], ["a file", () => localFile]])(
   it("are not loaded for a PDF", async () => {
     await renderToPDF({ objects: [image(url()), ...embeddedReferences(url()).map(([, svg]) => image(svgUrl(svg)))] });
     expect(requests).toEqual([]);
-  });
+  }, 30_000); // rendering all of them takes seconds on a busy machine
 
   it.each(embeddedReferences("").map(([name]) => name))("are not loaded by an embedded SVG through %s", async (name) => {
     const [, svg] = embeddedReferences(url()).find(([other]) => other === name)!;

@@ -104,6 +104,21 @@ describe('UISyncManager', () => {
       expect(panel?.classList.contains('hide')).toBe(false);
     });
 
+    it('takes the stroke width of an arrow from its line, not from the group', () => {
+      const line = createMockFabricObject({ strokeWidth: 3 });
+      const arrow = createMockFabricObject({ strokeWidth: 0, _isArrow: true, getObjects: () => [line] });
+      mockEngine.canvas.getActiveObject.mockReturnValue(arrow);
+      manager.syncPropertiesPanelToSelection();
+      expect(mockEngine.strokeWidth).toBe(3);
+    });
+
+    it('keeps the stroke width when an object without a stroke is selected', () => {
+      mockEngine.strokeWidth = 5;
+      mockEngine.canvas.getActiveObject.mockReturnValue(createMockFabricObject({ strokeWidth: 0, type: 'image' }));
+      manager.syncPropertiesPanelToSelection();
+      expect(mockEngine.strokeWidth).toBe(5);
+    });
+
     it('syncs properties when an active object is present with all properties', () => {
       const mockObj = createMockFabricObject({
         opacity: 0.5,
