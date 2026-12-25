@@ -29,6 +29,9 @@ vi.mock('@/lib/db/roomRepository', async (importOriginal) => {
     checkRoomAccess: vi.fn(),
     saveCommitWithDelta: vi.fn(),
     ensureRoom: vi.fn(),
+    getBranchHeads: vi.fn(async () => ({ main: 'c1' })),
+    getCommitInfo: vi.fn(),
+    resolveCommitCanvas: vi.fn(),
     resolveRoomId: vi.fn(async (id: string) => id),
     appendRoomEvent: vi.fn(),
   };
@@ -46,7 +49,7 @@ import { GET, POST } from './route';
 import { prisma } from '@/lib/db/prisma';
 import { auth } from '@/lib/auth';
 import { getAuthSession } from '@/lib/authTypes';
-import { checkRoomAccess, saveCommitWithDelta, appendRoomEvent, ensureRoom, resolveRoomId } from '@/lib/db/roomRepository';
+import { checkRoomAccess, saveCommitWithDelta, appendRoomEvent, ensureRoom, resolveRoomId, getCommitInfo, resolveCommitCanvas } from '@/lib/db/roomRepository';
 import { broadcastToRoom } from '@/lib/server/wsRoomBroadcaster';
 import { validateCommitMessage } from '@/lib/server/commitValidation';
 import { makeRoom } from '@/lib/test/factories';
@@ -310,7 +313,7 @@ describe('POST /api/rooms/[roomId]/commits', () => {
     mockAuth.mockResolvedValue(SESSION);
     mockGetAuthSession.mockReturnValue(SESSION);
     mockCheckRoomAccess.mockResolvedValue({ allowed: true, role: 'EDITOR' });
-    mockSaveCommitWithDelta.mockResolvedValue(undefined);
+    mockSaveCommitWithDelta.mockResolvedValue({ branchHead: 'abc12345' });
     mockAppendRoomEvent.mockResolvedValue(undefined);
     mockValidateCommitMessage.mockReturnValue(true);
   });
@@ -320,6 +323,16 @@ describe('POST /api/rooms/[roomId]/commits', () => {
     expect(res.status).toBe(201);
     const json = await res.json() as { sha: string };
     expect(json.sha).toBe('abc12345');
+  });
+
+  it('returns the commit the branch points to when somebody else was faster', async () => {
+    mockSaveCommitWithDelta.mockResolvedValue({ branchHead: 'theirs' });
+    const info = { sha: 'theirs', parent: 'base', parents: ['base'], branch: 'main', message: 'x', ts: 1, isMerge: false };
+    vi.mocked(getCommitInfo).mockResolvedValue(info);
+    vi.mocked(resolveCommitCanvas).mockResolvedValue({ objects: [] });
+    const res = await POST(makePostRequest('room_1', VALID_BODY), { params });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toEqual({ sha: 'abc12345', branchHead: { ...info, canvas: '{"objects":[]}' } });
   });
 
   it('creates the room before it saves the first commit', async () => {

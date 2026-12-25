@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { receiveCommit, showNewerVersion } from './incomingCommit';
+import { combineWithRoom, moveBranch, receiveCommit, showNewerVersion } from './incomingCommit';
 import type { Commit } from '../types';
 
 const drawing = (...objects: { _id: string; left?: number }[]) =>
@@ -95,6 +95,64 @@ describe('receiveCommit', () => {
     receiveCommit(git, canvas, 'next', makeCommit('next', 'base'), false);
     expect(git.branches.main).toBe('next');
     expect(canvas.loadCanvasData).not.toHaveBeenCalled();
+  });
+});
+
+describe('combineWithRoom', () => {
+  const makeModel = (...commits: Commit[]) => ({ ...makeRepository(...commits), generateSha: () => 'new' });
+  const C = { _id: 'c' };
+
+  it('combines two commits made at the same time in a merge commit', () => {
+    const git = makeModel(base, makeCommit('mine', 'base', drawing(A, B)));
+    const canvas = makeCanvas(drawing(A, B));
+    const theirs = makeCommit('theirs', 'base', drawing(A, C));
+    expect(combineWithRoom(git, canvas, 'mine', theirs, false)).toEqual({ sha: 'new' });
+    expect(git.branches.main).toBe('new');
+    expect(git.commits.new).toMatchObject({ parent: 'mine', parents: ['mine', 'theirs'], isMerge: true });
+    expect(idsOnScreen(canvas).sort()).toEqual(['a', 'b', 'c']);
+  });
+
+  it('works when the commits in between are not known yet', () => {
+    const git = makeModel(base, makeCommit('mine', 'base', drawing(A, B)));
+    combineWithRoom(git, makeCanvas(), 'mine', makeCommit('theirs', 'unknown', drawing(C)), false);
+    const ids = (JSON.parse(git.commits.new.canvas) as { objects: { _id: string }[] }).objects.map(({ _id }) => _id);
+    expect(ids.sort()).toEqual(['b', 'c']);
+  });
+
+  it("moves the user's version to a branch of its own when both changed the same thing", () => {
+    const mine = makeCommit('mine', 'base', drawing({ _id: 'a', left: 10 }));
+    const git = makeModel(base, mine);
+    git.branches['main-2'] = 'base';
+    const theirs = makeCommit('theirs', 'base', drawing({ _id: 'a', left: 99 }));
+    const canvas = makeCanvas(mine.canvas);
+    expect(combineWithRoom(git, canvas, 'mine', theirs, false)).toEqual({ sha: 'new', ownBranch: 'main-3' });
+    expect(git.branches).toMatchObject({ main: 'theirs', 'main-3': 'new' });
+    expect(git.HEAD).toBe('main-3');
+    expect(git.commits.new).toMatchObject({ branch: 'main-3', parent: 'mine', canvas: mine.canvas });
+    expect(canvas.loadCanvasData).not.toHaveBeenCalled();
+  });
+
+  it('has nothing to do when the branch contains the other commit already', () => {
+    const theirs = makeCommit('theirs', 'base');
+    const git = makeModel(base, theirs, { ...makeCommit('merged', 'mine'), parents: ['mine', 'theirs'] });
+    expect(combineWithRoom(git, makeCanvas(), 'mine', theirs, false)).toEqual({ sha: null });
+    expect(git.branches.main).toBe('merged');
+  });
+
+  it('follows the branch when somebody else has combined both already', () => {
+    const git = makeModel(base, makeCommit('mine', 'base'));
+    const merged = { ...makeCommit('merged', 'theirs'), parents: ['theirs', 'mine'] };
+    expect(combineWithRoom(git, makeCanvas(), 'mine', merged, false)).toEqual({ sha: null });
+    expect(git.branches.main).toBe('merged');
+  });
+});
+
+describe('moveBranch', () => {
+  it('shows the earlier version after a rollback and keeps what is not committed', () => {
+    const git = makeRepository(base, makeCommit('next', 'base', drawing(A, B)));
+    const canvas = makeCanvas(drawing(A, B, { _id: 'mine' }), true);
+    expect(moveBranch(git, canvas, 'main', 'base', false)).toBe(true);
+    expect(idsOnScreen(canvas).sort()).toEqual(['a', 'mine']);
   });
 });
 

@@ -30,10 +30,14 @@ vi.mock('@/lib/db/prisma', () => {
       upsert: vi.fn(),
       findMany: vi.fn(),
       findUnique: vi.fn(),
+      findFirst: vi.fn(),
     },
     branch: {
       upsert: vi.fn(),
       findMany: vi.fn(),
+      createMany: vi.fn(),
+      updateMany: vi.fn(),
+      findUnique: vi.fn(),
     },
     roomState: {
       upsert: vi.fn(),
@@ -274,14 +278,14 @@ describe('saveCommitWithDelta (P033/P085)', () => {
     };
 
     await expect(saveCommitWithDelta('room-1', futureCommit)).rejects.toThrow('schemaVersion');
-    // Should fail before ever attempting the transaction.
-    expect(mock.transaction).not.toHaveBeenCalled();
+    // Should fail before anything is stored.
+    expect(prisma.commit.upsert).not.toHaveBeenCalled();
   });
 
-  it('records the storage metric as snapshot even if the transaction throws', async () => {
-    mock.transaction.mockRejectedValueOnce(new Error('Transaction failed'));
+  it('records the storage metric as snapshot even if saving throws', async () => {
+    vi.mocked(prisma.commit.upsert).mockRejectedValueOnce(new Error('Write failed'));
 
-    await expect(saveCommitWithDelta('room-1', sampleCommit, 'user-1')).rejects.toThrow('Transaction failed');
+    await expect(saveCommitWithDelta('room-1', sampleCommit, 'user-1')).rejects.toThrow('Write failed');
 
     expect(saveCommitHistogram.record).toHaveBeenCalledWith(
       expect.any(Number),

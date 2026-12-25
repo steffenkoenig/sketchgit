@@ -30,7 +30,7 @@ function answer(body: unknown, status = 200): Response {
 /** A server that knows these commits. The list without drawings leaves the drawing out, as the real one does. */
 function serve(commits: ReturnType<typeof makeCommitItem>[], state: object = {}) {
   vi.mocked(fetch).mockImplementation(async (url) =>
-    answer(String(url).includes('canvas=true') ? { commits, ...state } : { commits: commits.map(({ sha }) => ({ sha })) }),
+    answer(String(url).includes('canvas=true') ? { commits, ...state } : { commits: commits.map(({ sha }) => ({ sha })), ...state }),
   );
 }
 
@@ -43,9 +43,10 @@ describe('PollingFallback', () => {
   let known: Set<string>;
   let fallback: PollingFallback;
   const onDenied = vi.fn();
+  const isRollback = vi.fn((_branch: string, from: string, to: string) => from === 'sha2' && to === 'sha1');
 
   const start = (loadRoom = false) =>
-    fallback.start({ isKnown: (sha) => known.has(sha), loadRoom, onDenied });
+    fallback.start({ isKnown: (sha) => known.has(sha), isRollback, loadRoom, onDenied });
   const settle = () => vi.advanceTimersByTimeAsync(0);
   const nextPoll = () => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
 
@@ -108,6 +109,18 @@ describe('PollingFallback', () => {
     expect(received).toEqual([{
       type: 'fullsync', commits: { sha1: makeCommitItem('sha1') }, branches: { main: 'sha1' }, HEAD: 'main', detached: null,
     }]);
+  });
+
+  it('reports a branch that was rolled back, once', async () => {
+    const commits = [makeCommitItem('sha1'), makeCommitItem('sha2')];
+    known = new Set(['sha1', 'sha2']);
+    serve(commits, { branches: { main: 'sha2', idea: 'sha1' } });
+    start();
+    await settle();
+    serve(commits, { branches: { main: 'sha1', idea: 'sha1' } });
+    await nextPoll();
+    await nextPoll();
+    expect(received).toEqual([{ type: 'branch-update', branch: 'main', headSha: 'sha1', isRollback: true }]);
   });
 
   it('treats a room that is not on the server yet as empty and finds its first commit', async () => {

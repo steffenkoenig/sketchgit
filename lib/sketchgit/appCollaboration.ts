@@ -1,7 +1,7 @@
 import { CollaborationManager } from './realtime/collaborationManager';
 import { WsClient } from './realtime/wsClient';
 import { GitModel } from './git/gitModel';
-import { dropReplacedBeginning, receiveCommit, showNewerVersion } from './git/incomingCommit';
+import { combineWithRoom, dropReplacedBeginning, moveBranch, receiveCommit, showNewerVersion } from './git/incomingCommit';
 import { showToast } from './ui/toast';
 import { CanvasEngine } from './canvas/canvasEngine';
 import { TimelineCoordinator } from './coordinators/timelineCoordinator';
@@ -44,6 +44,9 @@ async function updateOfflineBadge(roomId: string): Promise<void> {
     badge.className = 'offline-badge syncing';
   }
 }
+
+const CONFLICT_MESSAGE =
+  '⚠ Somebody saved changes that conflict with yours. When you commit, your version gets its own branch.';
 
 function applyGitStateToModels(
   state: { commits: Record<string, unknown>; branches: Record<string, string>; HEAD: string; detached: string | null },
@@ -106,11 +109,25 @@ export function setupCollaborationManager(
     applyGitState: (state) => applyGitStateToModels(state, git, collab, startupPrefs, getCanvas, ws),
     receiveCommit: (sha, commit, isLive) => {
       if (!receiveCommit(git, getCanvas(), sha, commit, isLive)) {
-        showToast('⚠ Somebody saved changes that conflict with yours. Commit yours on a new branch.', true);
+        showToast(CONFLICT_MESSAGE, true);
       }
     },
-    applyBranchUpdate: (branch, headSha) => {
-      git.branches[branch] = headSha;
+    applyBranchUpdate: (branch, headSha, isLive) => {
+      if (!moveBranch(git, getCanvas(), branch, headSha, isLive)) showToast(CONFLICT_MESSAGE, true);
+    },
+    combineWithRoom: (sha, head, isLive) => {
+      const { sha: next, ownBranch } = combineWithRoom(git, getCanvas(), sha, head, isLive);
+      getTl().refresh();
+      getTl().updateUI();
+      if (next === null) return;
+      collab.sendCommit(next, git.commits[next]);
+      if (ownBranch === undefined) {
+        showToast('✓ Combined with changes somebody else made at the same time');
+        return;
+      }
+      setBranchInUrl(git.HEAD);
+      savePreferences({ lastBranchName: git.HEAD });
+      showToast(`⚠ Somebody changed the same thing. Your version is on the branch '${ownBranch}'.`, true);
     },
     applyRemoteLock: (clientId, objectIds, color) => getCanvas().applyRemoteLock(clientId, objectIds, color),
     clearRemoteLock: (clientId) => getCanvas().clearRemoteLock(clientId),

@@ -15,6 +15,10 @@ import {
   appendRoomEvent,
   loadRoomSnapshot,
   ensureRoom,
+  getBranchHeads,
+  getCommitInfo,
+  resolveCommitCanvas,
+  type SavedCommit,
   resolveRoomId,
 } from "@/lib/db/roomRepository";
 import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
@@ -100,7 +104,10 @@ export async function GET(
     return NextResponse.json({ commits, branches, HEAD, detached, nextCursor: null }, { headers: mutableHeaders() });
   }
 
-  const { commits: page, nextCursor } = await getCommitPage(roomId, take, cursor);
+  const [{ commits: page, nextCursor }, branches] = await Promise.all([
+    getCommitPage(roomId, take, cursor),
+    getBranchHeads(roomId),
+  ]);
 
   // P070 – cursor-addressed pages are immutable; first page must not be cached.
   const cacheHdrs = cursor ? immutableHeaders(cursor) : mutableHeaders();
@@ -115,6 +122,7 @@ export async function GET(
         ts: c.createdAt.getTime(),
         isMerge: c.isMerge,
       })),
+      branches,
       nextCursor,
     },
     { headers: cacheHdrs },
@@ -172,10 +180,11 @@ export async function POST(
   }
 
   // Persist to DB with delta compression (P033)
+  let saved: SavedCommit;
   try {
     // Without a WebSocket server nobody has created the room when the first commit arrives.
     await ensureRoom(roomId, authSession?.user.id ?? null);
-    await saveCommitWithDelta(
+    saved = await saveCommitWithDelta(
       roomId,
       {
         sha,
@@ -217,5 +226,12 @@ export async function POST(
     clientId,
   );
 
-  return NextResponse.json({ sha }, { status: 201 });
+  // Somebody else has moved the branch on in the meantime. The commit is saved, and the client combines both.
+  const branchHead = saved.branchHead === sha ? undefined : await loadCommit(roomId, saved.branchHead);
+  return NextResponse.json({ sha, branchHead }, { status: 201 });
+}
+
+async function loadCommit(roomId: string, sha: string) {
+  const [info, canvas] = await Promise.all([getCommitInfo(roomId, sha), resolveCommitCanvas(sha, roomId)]);
+  return info && canvas ? { ...info, canvas: JSON.stringify(canvas) } : undefined;
 }
