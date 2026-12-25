@@ -2,10 +2,11 @@
  * P038 – E2E test: Branch creation workflow.
  */
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Branch operations', () => {
   test('user can see the branch controls', async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
 
     // The branch indicator / current branch name should be visible in the toolbar
@@ -25,7 +26,7 @@ test.describe('Branch operations', () => {
   });
 
   test('app loads and shows toolbar', async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
     // Verify the toolbar is rendered (at least the pen tool button)
     await expect(page.locator('#tpen')).toBeVisible({ timeout: 10_000 });
   });

@@ -2,10 +2,11 @@
  * P038 – E2E test: Timeline renders commits.
  */
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Timeline', () => {
   test('timeline button is visible in the toolbar', async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
 
     // The timeline button should be accessible in the toolbar

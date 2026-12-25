@@ -1,8 +1,9 @@
 /** The background belongs to the drawing: everybody in the room sees it, whatever their theme is. */
 import { test, expect, type Page } from '@playwright/test';
+import { openApp } from './openApp';
 
 async function openRoom(page: Page, room: string) {
-  await page.goto(`/?room=${room}`);
+  await openApp(page, `/?room=${room}`);
   await expect(page.locator('#liveInd')).toBeVisible({ timeout: 20_000 });
 }
 

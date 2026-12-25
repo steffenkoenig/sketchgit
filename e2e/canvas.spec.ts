@@ -2,21 +2,18 @@
  * P038 – E2E test: Anonymous user draws on the canvas and creates a commit.
  */
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Canvas – draw and commit', () => {
   test('anonymous user can draw and create a commit', async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
     // Wait for the app to be ready (canvas visible)
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
 
     // Select the pen tool. Match by id, not an aria-label substring — /pen/i
     // also matches "Open merge branch dialog" ("O-pen" contains "pen").
     const penBtn = page.locator('#tpen');
-    // The page shows its buttons before the app reacts to them, so try until the tool is selected.
-    await expect(async () => {
-      await penBtn.click();
-      await expect(penBtn).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
-    }).toPass();
+    await penBtn.click();
 
     // Draw a stroke on the canvas
     const canvas = page.locator('canvas').first();

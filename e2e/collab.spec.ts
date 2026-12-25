@@ -2,6 +2,7 @@
  * P038 – E2E test: Two browser contexts collaborate in the same room.
  */
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Collaboration', () => {
   test('two pages in the same room receive a welcome message', async ({ browser }) => {
@@ -13,8 +14,8 @@ test.describe('Collaboration', () => {
     const page2 = await ctx2.newPage();
 
     try {
-      await page1.goto(`/?room=${roomId}`);
-      await page2.goto(`/?room=${roomId}`);
+      await openApp(page1, `/?room=${roomId}`);
+      await openApp(page2, `/?room=${roomId}`);
 
       // Both pages should load the canvas successfully
       await expect(page1.locator('canvas').first()).toBeVisible({ timeout: 10_000 });

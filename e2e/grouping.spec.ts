@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Object Grouping & Alignment', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
 
     const onboardingBtn = page.locator('button:has-text("Get Started")');
     if (await onboardingBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
