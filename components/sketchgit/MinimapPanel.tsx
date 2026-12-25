@@ -27,6 +27,7 @@ const PAN_STEP = 60;
 const MINIMAP_WIDTH = 180;
 const MINIMAP_HEIGHT = 130;
 const EXTENT_PADDING_RATIO = 0.15;
+const SMALL_SCREEN = "(max-width: 768px)"; // as in globals.css
 
 type Rect = { left: number; top: number; width: number; height: number };
 type MinimapData = { worldBounds: Rect | null; viewport: Rect };
@@ -61,6 +62,12 @@ export function MinimapPanel({ call, getMinimapData }: MinimapPanelProps) {
   const [data, setData] = useState<MinimapData | null>(null);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
+
+  // On a small screen the open panel covers most of the timeline, so it starts closed there.
+  // In an effect, because the server does not know the size of the screen.
+  useEffect(() => {
+    if (window.matchMedia(SMALL_SCREEN).matches) setVisible(false);
+  }, []);
 
   useEffect(() => {
     function handleToggle() { setVisible((v) => !v); }

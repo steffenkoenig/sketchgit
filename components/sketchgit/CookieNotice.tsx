@@ -44,7 +44,8 @@ export function CookieNotice() {
     <div
       role="status"
       style={{
-        position: "fixed", left: "12px", bottom: "12px", zIndex: 30,
+        // Above the minimap (40), which is in the same place on a small screen.
+        position: "fixed", left: "12px", bottom: "12px", zIndex: 45,
         maxWidth: "360px", background: "var(--s2)", border: "1px solid var(--bdr)",
         borderRadius: "8px", padding: "10px 12px", fontSize: "11px", color: "var(--tx2)",
         display: "flex", alignItems: "center", gap: "10px", boxShadow: "0 2px 8px rgba(0,0,0,0.3)",
