@@ -69,6 +69,8 @@
     "linkPlaceholder": "https://\u2026",
     "groupingAndAlignment": "Grouping & Alignment",
     "insertImage": "Insert picture",
+    "view": "View",
+    "zoomToFit": "Show the whole drawing (Shift+1)",
     "duplicate": "Duplicate",
     "groupObjects": "Group Objects",
     "ungroupObjects": "Ungroup Objects",

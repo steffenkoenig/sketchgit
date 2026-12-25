@@ -40,6 +40,7 @@ describe('createPublicAPI', () => {
       zoomIn: vi.fn(),
       zoomOut: vi.fn(),
       resetZoom: vi.fn(),
+      zoomToFit: vi.fn(),
       deleteSelection: vi.fn(),
       groupSelection: vi.fn(),
       ungroupSelection: vi.fn(),
@@ -189,6 +190,9 @@ describe('createPublicAPI', () => {
 
     api.resetZoom();
     expect(canvas.resetZoom).toHaveBeenCalled();
+
+    api.zoomToFit();
+    expect(canvas.zoomToFit).toHaveBeenCalled();
 
     api.deleteSelection();
     expect(canvas.deleteSelection).toHaveBeenCalled();

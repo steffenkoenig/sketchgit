@@ -69,6 +69,8 @@
     "linkPlaceholder": "https://\u2026",
     "groupingAndAlignment": "Gruppierung & Ausrichtung",
     "insertImage": "Bild einfügen",
+    "view": "Ansicht",
+    "zoomToFit": "Ganze Zeichnung zeigen (Umschalt+1)",
     "duplicate": "Duplizieren",
     "groupObjects": "Objekte gruppieren",
     "ungroupObjects": "Gruppierung aufheben",
