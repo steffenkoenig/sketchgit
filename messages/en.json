@@ -190,6 +190,14 @@
   "timeline": {
     "title": "\u2325 Version Timeline"
   },
+  "canvasBackground": {
+    "title": "Background",
+    "dark": "Dark",
+    "white": "White",
+    "paper": "Paper",
+    "blueprint": "Blueprint",
+    "custom": "Custom colour"
+  },
   "minimap": {
     "title": "Minimap",
     "show": "Show minimap",

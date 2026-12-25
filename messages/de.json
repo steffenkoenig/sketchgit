@@ -190,6 +190,14 @@
   "timeline": {
     "title": "\u2325 Versions-Timeline"
   },
+  "canvasBackground": {
+    "title": "Hintergrund",
+    "dark": "Dunkel",
+    "white": "Weiß",
+    "paper": "Papier",
+    "blueprint": "Blaupause",
+    "custom": "Eigene Farbe"
+  },
   "minimap": {
     "title": "\u00dcbersichtskarte",
     "show": "\u00dcbersichtskarte anzeigen",

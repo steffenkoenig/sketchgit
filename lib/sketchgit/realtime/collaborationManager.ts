@@ -6,6 +6,7 @@
 import { WsMessage, PresenceClient } from '../types';
 import { WsClient } from './wsClient';
 import { showToast } from '../ui/toast';
+import { layerOrderChanged } from '../git/canvasDelta';
 import { logger } from '../logger';
 import { enqueueAction, type OfflineActionPath } from '../offline/offlineDb';
 import { isOnline } from '../offline/networkStatus';
@@ -104,6 +105,7 @@ export class CollaborationManager {
    * parsed object (for property-level diff without re-parsing).
    */
   private lastBroadcastSnapshot: Record<string, { json: string; obj: Record<string, unknown> }> = {};
+  private lastBroadcastBackground: unknown;
   /** Pending draw-delta flush timer. */
   private drawFlushTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -544,9 +546,13 @@ export class CollaborationManager {
     }
 
     const prev = this.lastBroadcastSnapshot;
+    const backgroundChanged = parsed.background !== this.lastBroadcastBackground;
+    this.lastBroadcastBackground = parsed.background;
 
-    // If we have no prior snapshot, fall back to a full `draw` message.
-    if (Object.keys(prev).length === 0 && objects.length > 0) {
+    // A delta needs a prior snapshot and carries objects only, neither their order nor the background.
+    const needsFullDraw =
+      backgroundChanged || layerOrderChanged(Object.keys(prev), Object.keys(currentSnapshot));
+    if (needsFullDraw || (Object.keys(prev).length === 0 && objects.length > 0)) {
       this._postEvent('draw', { type: 'draw', canvas: canvasJson });
       this.lastBroadcastSnapshot = currentSnapshot;
       return;
@@ -613,7 +619,8 @@ export class CollaborationManager {
     }
     for (const obj of modified) {
       const id = obj._id as string | undefined;
-      if (id) objMap[id] = { ...(objMap[id] ?? {}), ...obj };
+      // A patch for an object that never arrived is no object, and one of those keeps the whole drawing from loading.
+      if (id && objMap[id]) objMap[id] = { ...objMap[id], ...obj };
     }
     for (const id of removed) {
       delete objMap[id];

@@ -37,6 +37,8 @@ function getCanvasAPI(canvas: CanvasEngine) {
       end as 'none' | 'open' | 'triangle' | 'triangle-outline',
     ),
     setArrowType: (type: string) => canvas.setArrowType(type as 'sharp' | 'curved' | 'elbow'),
+    setBackground: (color: string) => canvas.setBackground(color),
+    followTheme: () => canvas.followTheme(),
     zoomIn: () => canvas.zoomIn(),
     zoomOut: () => canvas.zoomOut(),
     resetZoom: () => canvas.resetZoom(),

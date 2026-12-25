@@ -1,5 +1,8 @@
 
 import { UISyncManager } from './uiSyncManager';
+import {
+  backgroundForTheme, DARK_BACKGROUND, DEFAULT_INK, isHexColor, isLightBackground, LIGHT_BACKGROUND,
+} from './canvasBackground';
 import { SnappingManager, type AnchoredArrowGroup, type AnchoredLine } from './snappingLogic';
 
 /**
@@ -42,8 +45,8 @@ export class CanvasEngine {
 
   // ── Current tool and style state ──────────────────────────────────────────
   currentTool = 'select';
-  strokeColor = '#e2e2ef';
-  fillColor = '#1a1a2e';
+  strokeColor: string = DEFAULT_INK.dark.stroke;
+  fillColor: string = DEFAULT_INK.dark.fill;
   fillEnabled = false;
   strokeWidth = 1.5;
   strokeDashType: 'solid' | 'dashed' | 'dotted' = 'solid';
@@ -54,7 +57,7 @@ export class CanvasEngine {
   arrowHeadStart: 'none' | 'open' | 'triangle' | 'triangle-outline' = 'none';
   arrowHeadEnd: 'none' | 'open' | 'triangle' | 'triangle-outline' = 'open';
   arrowType: 'sharp' | 'curved' | 'elbow' = 'sharp';
-  /** Current canvas theme – used for mermaid diagram rendering. */
+  /** Theme for new mermaid diagrams, chosen to be readable on the background. */
   canvasTheme: 'dark' | 'default' = 'dark';
 
   // ── Drawing interaction state ─────────────────────────────────────────────
@@ -156,13 +159,15 @@ export class CanvasEngine {
     this.canvas = new Canvas('c', {
       width: wrap.clientWidth,
       height: wrap.clientHeight,
-      backgroundColor: '#0a0a0f',
+      backgroundColor: backgroundForTheme(),
       selection: true,
       renderOnAddRemove: true,
       fireRightClick: true,
       stopContextMenu: true,
     });
-
+    this.syncToBackground();
+    // Paint the background now, not only with the first stroke.
+    this.canvas.requestRenderAll();
 
     this.canvas.on('mouse:down', (e: TPointerEventInfo) => this.onMouseDown(e));
     this.canvas.on('mouse:move', (e: TPointerEventInfo) => this.onMouseMove(e));
@@ -506,10 +511,92 @@ export class CanvasEngine {
     void this.canvas?.loadFromJSON(migrated).then(() => {
       this.applyStrokeUniformToAll();
       this.postLoadApplyEndpointControls();
+      this.syncToBackground();
       this.canvas?.requestRenderAll();
     }).catch((err: unknown) => {
       logger.error({ err }, 'loadCanvasData: failed to load canvas JSON');
     });
+  }
+
+  // ── Background ────────────────────────────────────────────────────────────
+
+  /** Change the background of the drawing, for everybody in the room. */
+  setBackground(color: string): void {
+    if (!this.canvas || !isHexColor(color) || color === this.canvas.backgroundColor) return;
+    this.pushHistory();
+    const previousTheme = this.canvasTheme;
+    this.canvas.backgroundColor = color;
+    this.syncToBackground();
+    this.canvas.requestRenderAll();
+    this.markDirty();
+    this.onBroadcastDraw(true);
+    if (this.canvasTheme !== previousTheme) void this.redrawMermaidObjects();
+  }
+
+  /**
+   * Called when the user switches the app's theme. An empty drawing that nobody chose a background
+   * for follows it; everything else keeps its background.
+   */
+  followTheme(): void {
+    if (!this.canvas || this.isDirty || this.canvas.getObjects().length > 0) return;
+    if (this.canvas.backgroundColor !== DARK_BACKGROUND && this.canvas.backgroundColor !== LIGHT_BACKGROUND) return;
+    this.canvas.backgroundColor = backgroundForTheme();
+    this.syncToBackground();
+    this.canvas.requestRenderAll();
+  }
+
+  /** Bring everything that depends on the background in line with it. */
+  private syncToBackground(): void {
+    const color = this.canvas?.backgroundColor;
+    if (!isHexColor(color)) return;
+    // Read by the minimap and by the background menu.
+    document.documentElement.style.setProperty('--canvas-bg', color);
+
+    const isLight = isLightBackground(color);
+    this.canvasTheme = isLight ? 'default' : 'dark';
+    const [from, to] = isLight ? [DEFAULT_INK.dark, DEFAULT_INK.light] : [DEFAULT_INK.light, DEFAULT_INK.dark];
+    // Colours the user picked stay as they are.
+    if (this.strokeColor === from.stroke) this.useDefaultStroke(to.stroke);
+    if (this.fillColor === from.fill) this.useDefaultFill(to.fill);
+  }
+
+  private useDefaultStroke(color: string): void {
+    this.strokeColor = color;
+    const dot = document.getElementById('strokeDot');
+    if (dot) dot.style.background = color;
+    const input = document.getElementById('strokeColorInput') as HTMLInputElement | null;
+    if (input) input.value = color;
+  }
+
+  private useDefaultFill(color: string): void {
+    this.fillColor = color;
+    const dot = document.getElementById('fillDot');
+    if (dot && this.fillEnabled) dot.style.background = color;
+    const input = document.getElementById('fillColorInput') as HTMLInputElement | null;
+    if (input) input.value = color;
+  }
+
+  /** Diagrams are images with colours for either a light or a dark background. */
+  private async redrawMermaidObjects(): Promise<void> {
+    const theme = this.canvasTheme;
+    let changed = false;
+    for (const obj of this.canvas?.getObjects() ?? []) {
+      const { _isMermaid, _mermaidCode } = obj as FabricObject & { _isMermaid?: boolean; _mermaidCode?: string };
+      if (!_isMermaid || !_mermaidCode) continue;
+      try {
+        const dataUrl = await renderMermaidToDataUrl(_mermaidCode, theme);
+        // The background may have changed again while the diagram was drawn.
+        if (this.canvasTheme !== theme) return;
+        if (!dataUrl) continue;
+        await (obj as FabricImage).setSrc(dataUrl);
+        changed = true;
+      } catch (err: unknown) {
+        logger.warn({ err }, 'setBackground: could not redraw a diagram');
+      }
+    }
+    if (!changed) return;
+    this.canvas?.requestRenderAll();
+    this.onBroadcastDraw(true);
   }
 
   // ── P037: Undo / Redo ─────────────────────────────────────────────────────
@@ -536,6 +623,7 @@ export class CanvasEngine {
     void this.canvas?.loadFromJSON(JSON.parse(snapshot) as Record<string, unknown>).then(() => {
       this.applyStrokeUniformToAll();
       this.postLoadApplyEndpointControls();
+      this.syncToBackground();
       this.canvas?.requestRenderAll();
       this.markDirty();
       this.onBroadcastDraw(true);
@@ -553,6 +641,7 @@ export class CanvasEngine {
     void this.canvas?.loadFromJSON(JSON.parse(snapshot) as Record<string, unknown>).then(() => {
       this.applyStrokeUniformToAll();
       this.postLoadApplyEndpointControls();
+      this.syncToBackground();
       this.canvas?.requestRenderAll();
       this.markDirty();
       this.onBroadcastDraw(true);
