@@ -9,14 +9,17 @@ const canvas = {
   copySelection: vi.fn(),
   deleteSelection: vi.fn(),
   addCopies: vi.fn(),
+  insertImages: vi.fn(),
   getView: () => ({ left: 0, top: 0, width: 1000, height: 1000 }),
 };
 let clipboard: Map<string, string>;
+let files: File[];
 let stop: () => void;
 
 function fire(type: string, target: EventTarget = document.body): Event {
   const event = new Event(type, { bubbles: true, cancelable: true });
   const clipboardData = {
+    files,
     setData: (key: string, value: string) => clipboard.set(key, value),
     getData: (key: string) => clipboard.get(key) ?? '',
   };
@@ -31,6 +34,7 @@ describe('listenToClipboard', () => {
     vi.clearAllMocks();
     canvas.copySelection.mockReturnValue(COPIED);
     clipboard = new Map();
+    files = [];
     document.body.className = '';
     document.body.innerHTML = '<input /><div role="dialog"><button>OK</button></div><p>Text</p>';
     stop = listenToClipboard(canvas);
@@ -88,6 +92,13 @@ describe('listenToClipboard', () => {
     expect(clipboard.size).toBe(1);
     expect(canvas.deleteSelection).not.toHaveBeenCalled();
     expect(canvas.addCopies).not.toHaveBeenCalled();
+  });
+
+  it('pastes a picture', () => {
+    const picture = new File(['x'], 'a.png', { type: 'image/png' });
+    files = [new File(['x'], 'a.txt', { type: 'text/plain' }), picture];
+    expect(fire('paste').defaultPrevented).toBe(true);
+    expect(canvas.insertImages).toHaveBeenCalledExactlyOnceWith([picture]);
   });
 
   it('stops listening', () => {

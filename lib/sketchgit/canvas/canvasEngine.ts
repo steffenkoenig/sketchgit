@@ -30,6 +30,10 @@ import {
 import type { TPointerEventInfo, XY, TMat2D } from 'fabric';
 
 import { ensureObjId } from '../git/objectIdTracker';
+import { showToast } from '../ui/toast';
+import {
+  acceptDrops, chooseImages, fitInto, ImageError, MAX_DRAWING_LENGTH, MAX_IMAGES_AT_ONCE, shrinkImage,
+} from './images';
 import { isViewer, listenToClipboard } from './clipboardEvents';
 import { COPY_OFFSET, copiesOf, type Box, type CopiedObjects } from './copies';
 import { CANVAS_JSON_SCHEMA_VERSION } from '../git/canvasSchemaVersion';
@@ -40,6 +44,9 @@ import { nearestPointOnBounds } from './snapEngine';
 
 
 
+
+/** A new picture covers at most this part of what is visible. */
+const IMAGE_SHARE_OF_VIEW = 0.6;
 
 export class CanvasEngine {
   // ── Fabric.js canvas instance (set by init()) ──────────────────────────────
@@ -82,6 +89,7 @@ export class CanvasEngine {
   private boundResize: (() => void) | null = null;
   private boundKeydown: ((e: KeyboardEvent) => void) | null = null;
   private stopClipboard: (() => void) | null = null;
+  private stopDrops: (() => void) | null = null;
   private boundContextMenu: ((e: MouseEvent) => void) | null = null;
 
   // ── P067: Remote object locks (clientId → { objectIds, color, origStyles }) ─
@@ -280,6 +288,7 @@ export class CanvasEngine {
     window.addEventListener('resize', this.boundResize);
     window.addEventListener('keydown', this.boundKeydown);
     this.stopClipboard = listenToClipboard(this);
+    this.stopDrops = acceptDrops(wrap, (images, e) => void this.insertImages(images, this.canvas?.getScenePoint(e)));
 
     // P085 – Pinch-to-zoom: attach touch listeners on the canvas wrapper so
     // that a two-finger pinch gesture zooms the Fabric.js canvas.  Fabric.js v7
@@ -300,6 +309,8 @@ export class CanvasEngine {
     }
     this.stopClipboard?.();
     this.stopClipboard = null;
+    this.stopDrops?.();
+    this.stopDrops = null;
     if (this.boundKeydown) {
       window.removeEventListener('keydown', this.boundKeydown);
       this.boundKeydown = null;
@@ -1915,6 +1926,52 @@ export class CanvasEngine {
   // ── Grouping and Alignment ──────────────────────────────────────────────
 
 
+  /** Put pictures into the drawing, around `at` or in the middle of the visible part. */
+  async insertImages(files: File[], at?: XY): Promise<void> {
+    if (isViewer() || files.length === 0) return;
+    if (files.length > MAX_IMAGES_AT_ONCE) {
+      showToast(`⚠ Only the first ${MAX_IMAGES_AT_ONCE} pictures are inserted.`, true);
+    }
+    const view = this.getView();
+    const center = at ?? { x: view.left + view.width / 2, y: view.top + view.height / 2 };
+    const added: FabricObject[] = [];
+    let hasHistory = false;
+    for (const file of files.slice(0, MAX_IMAGES_AT_ONCE)) {
+      try {
+        const src = await shrinkImage(file);
+        const image = await FabricImage.fromURL(src);
+        if (!this.canvas) return;
+        // Checked last, because other pictures may have been added in the meantime.
+        if (this.getCanvasData().length + src.length > MAX_DRAWING_LENGTH) {
+          throw new ImageError('There is no room for another picture in this drawing.');
+        }
+        const size = fitInto(image.width, image.height, Math.min(view.width, view.height) * IMAGE_SHARE_OF_VIEW);
+        image.scale(size.width / image.width);
+        const by = added.length * COPY_OFFSET;
+        image.setPositionByOrigin(new Point(center.x + by, center.y + by), 'center', 'center');
+        ensureObjId(image);
+        if (!hasHistory) this.pushHistory();
+        hasHistory = true;
+        this.canvas.add(image);
+        added.push(image);
+      } catch (err: unknown) {
+        logger.warn({ err }, 'insertImages: could not insert a picture');
+        showToast(`⚠ ${err instanceof ImageError ? err.message : 'This picture could not be inserted.'}`, true);
+      }
+    }
+    if (!this.canvas || added.length === 0) return;
+    if (this.currentTool !== 'select') this.setTool('select');
+    this.canvas.discardActiveObject();
+    this.canvas.setActiveObject(added.length === 1 ? added[0] : new ActiveSelection(added, { canvas: this.canvas }));
+    this.canvas.requestRenderAll();
+    this.markDirty();
+    this.onBroadcastDraw(true);
+  }
+
+  async chooseAndInsertImages(): Promise<void> {
+    await this.insertImages(await chooseImages());
+  }
+
   selectAll(): void {
     if (!this.canvas) return;
     const objects = this.canvas.getObjects().filter((o: FabricObject) => o.selectable !== false);
@@ -2744,6 +2801,7 @@ export class CanvasEngine {
       return 'pen';
     }
     if (t === 'i-text' || t === 'text') return 'text';
+    if (t === 'image') return 'image';
     return 'unknown';
   }
 
@@ -2766,12 +2824,13 @@ export class CanvasEngine {
     const _isPen     = shapeType === 'pen';
     const isText     = shapeType === 'text';
     const isMermaid  = shapeType === 'mermaid';
+    const isImage    = shapeType === 'image';
     const hasFill    = isRect || isEllipse;
     // Mermaid objects support stroke (border) but not text-style (no stroke width/dash exclusion)
-    const hasStroke  = !isText;
+    const hasStroke  = !isText && !isImage;
 
-    // Colors: always visible
-    show('pp-color-section');
+    // Colors: everything except pictures
+    isImage ? hide('pp-color-section') : show('pp-color-section');
 
     // Stroke width / dash: all shapes with a stroke (not text)
     hasStroke ? show('pp-stroke-width-section') : hide('pp-stroke-width-section');
@@ -2784,7 +2843,7 @@ export class CanvasEngine {
     isRect ? show('pp-border-radius-section') : hide('pp-border-radius-section');
 
     // Sloppiness: all shapes except text, mermaid, eraser, and select
-    const hasSloppiness = !isText && !isMermaid && shapeType !== 'select' && shapeType !== 'eraser';
+    const hasSloppiness = !isText && !isMermaid && !isImage && shapeType !== 'select' && shapeType !== 'eraser';
     hasSloppiness ? show('pp-sloppiness-section') : hide('pp-sloppiness-section');
 
     // Arrow controls: arrow only
