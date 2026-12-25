@@ -33,6 +33,7 @@ import { wrapWithReadFallback } from "./lib/db/prisma.js";
 import { checkDbHealth } from "./lib/db/health.js";
 import { parseAllowedOrigins } from "./lib/server/allowedOrigins.js";
 import { parseCookies } from "./lib/server/cookieHelpers.js";
+import { CLIENT_IP_HEADER, clientIpFromConnection } from "./lib/server/clientIp.js";
 import { mayReceive } from "./lib/server/wsScope.js";
 import { getGlobalPresence } from "./lib/server/presence.js";
 import { initRoomBroadcaster } from "./lib/server/wsRoomBroadcaster.js";
@@ -665,6 +666,7 @@ void app.prepare()
           return;
         }
 
+        req.headers[CLIENT_IP_HEADER] = clientIpFromConnection(req.socket.remoteAddress, req.headers["x-forwarded-for"]);
         await handle(req, res);
       })().catch((err: unknown) => {
         logger.error({ err }, "http: unhandled request error");
@@ -762,7 +764,7 @@ void app.prepare()
         }
 
         // P015 – check per-IP connection limit before accepting the upgrade
-        const ip = (req.socket.remoteAddress ?? "unknown").replace(/^::ffff:/, "");
+        const ip = clientIpFromConnection(req.socket.remoteAddress, req.headers["x-forwarded-for"]);
         const currentCount = connectionsPerIp.get(ip) ?? 0;
         if (currentCount >= MAX_CONNECTIONS_PER_IP) {
           // GAP-017 §4.3 – the connection-limiting logic above still uses the

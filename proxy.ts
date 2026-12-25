@@ -11,6 +11,8 @@
  * - All other routes (including the canvas app) are publicly accessible so
  *   that anonymous users experience no friction.
  *
+ * - Exports are limited too, at three times the rate of the endpoints above.
+ *
  * Limits are configurable via RATE_LIMIT_MAX (default 10) and
  * RATE_LIMIT_WINDOW (default 60 seconds). Set DISABLE_RATE_LIMIT=true to
  * bypass rate limiting in test environments.
@@ -22,6 +24,7 @@ import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { getRedisClient } from "@/lib/redis";
 import { randomBytes } from "node:crypto";
 import { buildCsp } from "@/lib/server/csp";
+import { clientIpFromHeaders } from "@/lib/server/clientIp";
 
 // ── In-process fixed-window rate limiter ─────────────────────────────────────
 
@@ -51,8 +54,12 @@ const RATE_LIMITED_PATHS = new Set([
 // literal), so it can't live in the static RATE_LIMITED_PATHS set above.
 const ROOM_UNLOCK_PATH_RE = /^\/api\/rooms\/[^/]+\/unlock$/;
 
+// Rendering is expensive, but people export more often than they sign in.
+const EXPORT_PATH_RE = /^\/api\/rooms\/[^/]+\/export$/;
+const EXPORT_LIMIT_FACTOR = 3;
+
 function isRateLimitedPath(pathname: string): boolean {
-  return RATE_LIMITED_PATHS.has(pathname) || ROOM_UNLOCK_PATH_RE.test(pathname);
+  return RATE_LIMITED_PATHS.has(pathname) || ROOM_UNLOCK_PATH_RE.test(pathname) || EXPORT_PATH_RE.test(pathname);
 }
 
 function getRateLimit(): { max: number; windowMs: number } {
@@ -160,27 +167,15 @@ function applyRateLimitInMemory(
 function applyRateLimit(req: NextRequest): NextResponse | null | Promise<NextResponse | null> {
   if (process.env.DISABLE_RATE_LIMIT === "true") return null;
 
-  // NOTE: NextRequest's 'ip' property resolves the client IP securely when behind
-  // trusted proxies like Vercel. For self-hosted deployments behind custom reverse
-  // proxies, configure TRUST_PROXY=true to allow fallback to proxy-set headers.
-  // In Next.js 15+, req.ip is removed from NextRequest.
-  // When hosting on Vercel, the IP is provided via the x-forwarded-for header.
-  // Because req.ip is not available, we must fallback to headers.
-  let ip: string | undefined = (req as NextRequest & { ip?: string }).ip;
-
-  if (!ip) {
-    if (process.env.TRUST_PROXY === "true") {
-      ip = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ??
-           req.headers.get("x-real-ip") ??
-           "127.0.0.1";
-    } else {
-      ip = "127.0.0.1";
-    }
-  }
-
-  const key = `rate:${ip}:${req.nextUrl.pathname}`;
   const { max, windowMs } = getRateLimit();
+  const isExport = EXPORT_PATH_RE.test(req.nextUrl.pathname);
+  // Exports are counted per client across all rooms; a room id can be anything.
+  const scope = isExport ? "export" : req.nextUrl.pathname;
+  const limit = isExport ? max * EXPORT_LIMIT_FACTOR : max;
+  return checkRateLimit(`rate:${clientIpFromHeaders(req.headers)}:${scope}`, limit, windowMs);
+}
 
+function checkRateLimit(key: string, max: number, windowMs: number): NextResponse | null | Promise<NextResponse | null> {
   // P046: When Redis is available, use a shared counter across all instances.
   if (getRedisClient()) {
     return applyRateLimitRedis(key, max, windowMs).then(({ limited, retryAfterSec }) => {
@@ -224,19 +219,25 @@ export default auth(async (req) => {
 
   // P056 – Generate a per-request nonce and forward it so layout.tsx can use it
   const nonce = randomBytes(16).toString("base64");
-  const isProd = process.env.NODE_ENV === "production";
+  const csp = buildCsp(nonce, {
+    isDev: process.env.NODE_ENV !== "production",
+    isHttps: process.env.NEXTAUTH_URL?.startsWith("https:") ?? false,
+  });
 
   const requestHeaders = new Headers(req.headers);
   requestHeaders.set("x-nonce", nonce);
+  // Next.js reads the nonce for its own scripts from this request header.
+  requestHeaders.set("Content-Security-Policy", csp);
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
-  response.headers.set("Content-Security-Policy", buildCsp(nonce, isProd));
+  response.headers.set("Content-Security-Policy", csp);
   return response;
 });
 
 export const config = {
   matcher: [
-    "/dashboard/:path*",
+    // All pages: everything except API routes, Next.js assets and files in public/ (which have an extension).
+    "/((?!api/|_next/|ws$|.*\\.[^/]+$).*)",
     "/api/auth/register",
     "/api/auth/signin",
     "/api/auth/forgot-password",
@@ -245,5 +246,6 @@ export const config = {
     "/api/auth/2fa/enable",
     "/api/auth/2fa/verify",
     "/api/rooms/:roomId/unlock",
+    "/api/rooms/:roomId/export",
   ],
 };

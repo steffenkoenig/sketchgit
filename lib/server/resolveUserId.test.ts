@@ -2,6 +2,11 @@ import { describe, it, expect, vi } from "vitest";
 import type { IncomingMessage } from "node:http";
 import { resolveUserId } from "../../server.js";
 
+// Importing server.ts starts it; without a mock that would be a real Next.js dev server (see server.test.ts).
+vi.mock("next", () => ({
+  default: () => ({ getRequestHandler: () => vi.fn(), prepare: () => new Promise(() => {}) }),
+}));
+
 // Mock @auth/core/jwt to simulate successful decode
 vi.mock("@auth/core/jwt", () => ({
   decode: vi.fn().mockImplementation(async ({ token }) => {

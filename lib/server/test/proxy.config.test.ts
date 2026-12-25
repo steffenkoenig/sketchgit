@@ -23,21 +23,33 @@ vi.mock('@/lib/redis', () => ({
   resetRedisClient: vi.fn(),
 }));
 
+import { unstable_doesMiddlewareMatch as doesProxyMatch } from 'next/experimental/testing/server';
 import { config } from '../../../proxy';
 
 describe('Proxy Config', () => {
-  test('has correct matcher paths', () => {
-    expect(config.matcher).toContain('/dashboard/:path*');
-    expect(config.matcher).toContain('/api/auth/register');
-    expect(config.matcher).toContain('/api/auth/signin');
-    expect(config.matcher).toContain('/api/auth/forgot-password');
-    expect(config.matcher).toContain('/api/auth/reset-password');
-    // P093 – room-unlock rate limiting
-    expect(config.matcher).toContain('/api/rooms/:roomId/unlock');
+  test.each([
+    // Pages, for the Content-Security-Policy
+    '/', '/dashboard', '/dashboard/rooms', '/auth/signin', '/auth/register', '/security-policy', '/unknown',
+    // Rate-limited endpoints
+    '/api/auth/register',
+    '/api/auth/signin',
+    '/api/auth/forgot-password',
+    '/api/auth/reset-password',
     // 2FA: credentials sign-in and the 2FA endpoints are rate-limited too
-    expect(config.matcher).toContain('/api/auth/callback/credentials');
-    expect(config.matcher).toContain('/api/auth/2fa/enable');
-    expect(config.matcher).toContain('/api/auth/2fa/verify');
-    expect(config.matcher.length).toBe(9);
+    '/api/auth/callback/credentials',
+    '/api/auth/2fa/enable',
+    '/api/auth/2fa/verify',
+    // P093 – room-unlock rate limiting
+    '/api/rooms/some-room/unlock',
+    '/api/rooms/some-room/export',
+  ])('runs for %s', (url) => {
+    expect(doesProxyMatch({ config, url })).toBe(true);
   });
+
+  test.each(['/ws', '/_next/static/chunk.js', '/favicon.ico', '/api/health', '/api/rooms/some-room/commits'])(
+    'does not run for %s',
+    (url) => {
+      expect(doesProxyMatch({ config, url })).toBe(false);
+    },
+  );
 });

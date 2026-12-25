@@ -74,6 +74,8 @@ const EnvSchema = z.object({
   // ── Optional – rate limiting (P015) ───────────────────────────────────────
   RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
   RATE_LIMIT_WINDOW: z.coerce.number().int().positive().default(60),
+  // Number of reverse proxies in front of server.ts, or "true" for one (see lib/server/clientIp.ts).
+  TRUST_PROXY: z.string().regex(/^(true|false|\d)?$/, "TRUST_PROXY must be true, false or a digit").optional(),
 
   // ── Optional – presence debouncing (P044) ────────────────────────────────
   // Milliseconds to wait before broadcasting a presence update after a

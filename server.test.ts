@@ -8,6 +8,12 @@ import {
   _test_getDrainWaiters,
 } from './server.js';
 
+// Importing server.ts starts it. A real Next.js dev server would compete with the one of
+// server.realtime.db.test.ts for the lock on .next/dev, and the loser exits.
+vi.mock('next', () => ({
+  default: () => ({ getRequestHandler: () => vi.fn(), prepare: () => new Promise(() => {}) }),
+}));
+
 describe('safeBranchName', () => {
   it('returns "main" for null or undefined', () => {
     expect(safeBranchName(null)).toBe('main');

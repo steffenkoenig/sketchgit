@@ -104,6 +104,7 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
         ...process.env,
         NODE_ENV: "development", PORT: String(port),
         AUTH_SECRET: secret, SHARE_LINK_SECRET: secret, NEXTAUTH_URL: origin, REDIS_URL: undefined,
+        TRUST_PROXY: undefined, DISABLE_RATE_LIMIT: undefined, RATE_LIMIT_MAX: "10", RATE_LIMIT_WINDOW: "60",
       },
     });
     server.stdout?.on("data", (data) => { log += String(data); });
@@ -144,6 +145,32 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
     await prisma.user.deleteMany({ where: { id: { startsWith: id } } });
     await prisma.$disconnect();
   }, 30_000);
+
+  it("sends pages with a content security policy that their scripts satisfy", async () => {
+    for (const path of ["/", "/auth/signin"]) {
+      const response = await fetch(origin + path);
+      const nonce = /'nonce-([^']+)'/.exec(response.headers.get("content-security-policy") ?? "")?.[1];
+      expect(nonce, path).toBeTruthy();
+      const inlineScripts = (await response.text()).match(/<script(?![^>]*\ssrc=)[^>]*>/g) ?? [];
+      expect(inlineScripts.length).toBeGreaterThan(0);
+      for (const script of inlineScripts) expect(script).toContain(`nonce="${nonce}"`);
+    }
+  });
+
+  it("counts requests by connection, whatever address the client claims", async () => {
+    const statuses: number[] = [];
+    for (let i = 0; i < 11; i++) {
+      const claimed = `client-${i}`;
+      const response = await fetch(`${origin}/api/auth/forgot-password`, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-forwarded-for": claimed, "x-sketchgit-client-ip": claimed },
+        body: "{}",
+      });
+      statuses.push(response.status);
+    }
+    expect(statuses.slice(0, 10)).not.toContain(429);
+    expect(statuses[10]).toBe(429);
+  });
 
   it("accepts connections after HTTP requests and keeps them open", async () => {
     const peer = join(`${id}-public`);

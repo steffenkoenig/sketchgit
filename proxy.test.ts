@@ -44,14 +44,13 @@ describe('proxy.ts', () => {
   // Basic mock request
   const createMockReq = (pathname = '/api/auth/signin', ip = '127.0.0.1') => {
     return {
-      ip,
       nextUrl: {
         pathname,
         origin: 'http://localhost:3000',
         href: 'http://localhost:3000' + pathname,
       },
       headers: new Headers({
-        'x-forwarded-for': ip,
+        'x-sketchgit-client-ip': ip,
       }),
     } as unknown as NextRequest;
   };
@@ -94,6 +93,23 @@ describe('proxy.ts', () => {
         response = await proxyMiddleware(req, {} as any);
       }
       expect(response.options.status).toBe(429);
+    });
+  });
+
+  describe('Rate limiting per client', () => {
+    const status = async (req: NextRequest) => ((await proxyMiddleware(req, {} as any)) as any).options?.status;
+
+    it('does not make visitors share a limit', async () => {
+      for (let i = 0; i < 15; i++) await status(createMockReq('/api/auth/signin', 'first'));
+      expect(await status(createMockReq('/api/auth/signin', 'first'))).toBe(429);
+      expect(await status(createMockReq('/api/auth/signin', 'second'))).toBeUndefined();
+    });
+
+    it('limits exports across rooms, at a higher rate', async () => {
+      const results = [];
+      for (let i = 0; i < 31; i++) results.push(await status(createMockReq(`/api/rooms/room-${i}/export`, 'exporter')));
+      expect(results.slice(0, 30)).toEqual(Array(30).fill(undefined));
+      expect(results[30]).toBe(429);
     });
   });
 
