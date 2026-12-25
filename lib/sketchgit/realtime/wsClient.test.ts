@@ -400,6 +400,8 @@ describe('WsClient._buildUrl NEXT_PUBLIC_WS_URL override', () => {
 
 // ─── Polling fallback integration ────────────────────────────────────────────
 
+const POLLING = { isKnown: () => false, loadRoom: false };
+
 describe('WsClient polling fallback', () => {
   let polling: ReturnType<typeof makePollingMock>;
 
@@ -419,20 +421,19 @@ describe('WsClient polling fallback', () => {
     expect(client.isPolling()).toBe(false);
   });
 
-  it('startPolling() activates polling and passes initial SHAs', () => {
+  it('startPolling() activates polling and passes its options', () => {
     const client = makeClient();
     client.connect('room1', 'Alice', '#blue');
-    const shas = new Set(['sha1', 'sha2']);
-    client.startPolling(shas);
+    client.startPolling(POLLING);
 
     expect(client.isPolling()).toBe(true);
-    expect(polling.start).toHaveBeenCalledWith(shas);
+    expect(polling.start).toHaveBeenCalledWith(POLLING);
   });
 
   it('stopPolling() deactivates polling', () => {
     const client = makeClient();
     client.connect('room1', 'Alice', '#blue');
-    client.startPolling(new Set());
+    client.startPolling(POLLING);
     client.stopPolling();
 
     expect(client.isPolling()).toBe(false);
@@ -442,7 +443,7 @@ describe('WsClient polling fallback', () => {
   it('connect() stops any active polling before opening a new socket', () => {
     const client = makeClient();
     client.connect('room1', 'Alice', '#blue');
-    client.startPolling(new Set());
+    client.startPolling(POLLING);
     expect(client.isPolling()).toBe(true);
 
     // Calling connect() again (e.g. manual reconnect) should stop polling.
@@ -453,39 +454,18 @@ describe('WsClient polling fallback', () => {
   it('disconnect() stops polling', () => {
     const client = makeClient();
     client.connect('room1', 'Alice', '#blue');
-    client.startPolling(new Set());
+    client.startPolling(POLLING);
     client.disconnect();
 
     expect(polling.stop).toHaveBeenCalled();
   });
 
-  it('send({ type: "commit" }) is routed to postCommit() when polling is active', () => {
+  it('startPolling() does nothing while polling is active', () => {
     const client = makeClient();
     client.connect('room1', 'Alice', '#blue');
-    client.startPolling(new Set());
-
-    const ws = MockWebSocket.lastInstance!;
-    const commitMsg = { type: 'commit' as const, sha: 'sha1', commit: { branch: 'main', message: 'test', canvas: '{}', parents: [] } };
-    client.send(commitMsg);
-
-    // Should NOT go to the WebSocket
-    expect(ws.send).not.toHaveBeenCalled();
-    // Should be routed to postCommit
-    expect(polling.postCommit).toHaveBeenCalledWith('sha1', commitMsg.commit);
-  });
-
-  it('send() of non-commit messages is NOT routed to REST when polling', () => {
-    const client = makeClient();
-    client.connect('room1', 'Alice', '#blue');
-    openSocket(); // open the WS connection
-    client.startPolling(new Set());
-
-    const ws = MockWebSocket.lastInstance!;
-    client.send({ type: 'pong' });
-
-    // Non-commit message still goes through WS
-    expect(ws.send).toHaveBeenCalledWith(JSON.stringify({ type: 'pong' }));
-    expect(polling.postCommit).not.toHaveBeenCalled();
+    client.startPolling(POLLING);
+    client.startPolling(POLLING);
+    expect(polling.start).toHaveBeenCalledTimes(1);
   });
 });
 

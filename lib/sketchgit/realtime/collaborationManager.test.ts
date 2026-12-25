@@ -2,6 +2,7 @@
 import 'fake-indexeddb/auto';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { WsProfileSchema } from '../../api/wsSchemas';
+import { showToast } from '../ui/toast';
 import { CollaborationManager, CollabCallbacks } from './collaborationManager';
 import type { WsClient } from './wsClient';
 import type { WsMessage, ConnectionStatus } from '../types';
@@ -30,11 +31,18 @@ function makeMockWs() {
     startPolling: vi.fn(),
     stopPolling: vi.fn(),
     isPolling: vi.fn().mockReturnValue(false),
+    room: 'room-1',
+    hasBeenConnected: false,
   };
   return ws;
 }
 
 type MockWs = ReturnType<typeof makeMockWs>;
+
+vi.mock('../ui/toast', async (importOriginal) => {
+  const mod = await importOriginal<typeof import('../ui/toast')>();
+  return { ...mod, showToast: vi.fn(mod.showToast) };
+});
 
 // ─── Mock Callbacks ───────────────────────────────────────────────────────────
 
@@ -280,8 +288,13 @@ describe('CollaborationManager – message handling', () => {
   it('commit: calls receiveCommit and renderTimeline', () => {
     const commitData = { sha: 'abc123', message: 'test commit' };
     send(ws, { type: 'commit', sha: 'abc123', commit: commitData } as WsMessage);
-    expect(cb.receiveCommit).toHaveBeenCalledWith('abc123', commitData);
+    expect(cb.receiveCommit).toHaveBeenCalledWith('abc123', commitData, true);
     expect(cb.renderTimeline).toHaveBeenCalled();
+  });
+
+  it('commit: ignores one the client already has', () => {
+    send(ws, { type: 'commit', sha: 'sha1', commit: { message: 'init' } } as WsMessage);
+    expect(cb.receiveCommit).not.toHaveBeenCalled();
   });
 
   // P053 – branch-update
@@ -367,6 +380,71 @@ describe('CollaborationManager – status changes', () => {
     // Now go offline
     ws.onStatusChange!('offline');
     expect(document.getElementById('connectedList')!.children).toHaveLength(0);
+  });
+});
+
+describe('CollaborationManager – without a live connection', () => {
+  let ws: MockWs;
+  let cb: ReturnType<typeof makeCallbacks>;
+  let collab: CollaborationManager;
+  const onRoomJoined = vi.fn();
+  const onAccessDenied = vi.fn();
+  const COMMIT = { branch: 'main', message: 'first', canvas: '{"objects":[]}', parent: 'sha1' };
+
+  beforeEach(() => {
+    mockFetch.mockClear();
+    vi.mocked(showToast).mockClear();
+    onRoomJoined.mockClear();
+    window.history.replaceState({}, '', '/');
+    setupDom();
+    ws = makeMockWs();
+    ws.isConnected.mockReturnValue(false);
+    cb = makeCallbacks();
+    collab = new CollaborationManager(ws as unknown as WsClient, { ...cb, onRoomJoined, onAccessDenied });
+  });
+
+  it('loads the room via REST after the first failed attempt', () => {
+    ws.onStatusChange!('reconnecting');
+    expect(ws.startPolling).toHaveBeenCalledWith(expect.objectContaining({ loadRoom: true }));
+    const { isKnown } = ws.startPolling.mock.calls[0][0];
+    expect([isKnown('sha1'), isKnown('sha2')]).toEqual([true, false]);
+  });
+
+  it('puts the room in the URL and the invite link and remembers it', () => {
+    ws.onStatusChange!('reconnecting');
+    expect(new URL(window.location.href).searchParams.get('room')).toBe('room-1');
+    expect(document.getElementById('myPeerId')!.textContent).toContain('room=room-1');
+    expect(onRoomJoined).toHaveBeenCalledWith('room-1');
+  });
+
+  it('only asks for new commits after a connection was lost', () => {
+    send(ws, { type: 'welcome', clientId: 'me', roomId: 'room-1' } as WsMessage);
+    ws.onStatusChange!('reconnecting');
+    expect(ws.startPolling).toHaveBeenCalledWith(expect.objectContaining({ loadRoom: false }));
+  });
+
+  it('stops polling once connected', () => {
+    ws.onStatusChange!('connected');
+    expect(ws.stopPolling).toHaveBeenCalled();
+  });
+
+  it('asks for the password when the room needs one', () => {
+    ws.onStatusChange!('reconnecting');
+    ws.startPolling.mock.calls[0][0].onDenied('PASSWORD_REQUIRED');
+    expect(onAccessDenied).toHaveBeenCalledWith('PASSWORD_REQUIRED', 'room-1');
+  });
+
+  it('saves a commit although the server never welcomed the client', () => {
+    collab.sendCommit('sha2', COMMIT as never);
+    const [url, init] = mockFetch.mock.calls[0] as [string, RequestInit];
+    expect(url).toBe('/api/rooms/room-1/commits');
+    expect(JSON.parse(init.body as string)).toMatchObject({ clientId: expect.stringMatching(/.+/), sha: 'sha2' });
+  });
+
+  it('says so when the server refuses a commit', async () => {
+    mockFetch.mockResolvedValueOnce({ ok: false, status: 500 });
+    collab.sendCommit('sha2', COMMIT as never);
+    await vi.waitFor(() => expect(showToast).toHaveBeenCalledWith(expect.stringContaining('could not be saved'), true));
   });
 });
 

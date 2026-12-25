@@ -19,23 +19,7 @@
 import { ConnectionStatus, WsMessage } from '../types';
 import { showToast } from '../ui/toast';
 import { logger } from '../logger';
-import { PollingFallback } from './pollingFallback';
-
-// ─── Narrow type for commit messages ─────────────────────────────────────────
-
-interface CommitWsMessage extends WsMessage {
-  readonly type: 'commit';
-  sha: string;
-  commit: unknown;
-}
-
-function isCommitMessage(data: WsMessage): data is CommitWsMessage {
-  return (
-    data.type === 'commit' &&
-    typeof (data as CommitWsMessage).sha === 'string' &&
-    (data as CommitWsMessage).commit !== undefined
-  );
-}
+import { PollingFallback, type PollingOptions } from './pollingFallback';
 
 // ─── Reconnect configuration ─────────────────────────────────────────────────
 
@@ -57,6 +41,7 @@ export class WsClient {
   // ── Reconnection state ────────────────────────────────────────────────────
   private retryCount = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+  private everConnected = false;
   private intentionalClose = false; // true when disconnect() is called
 
   // ── Polling fallback (REST-based degraded mode) ───────────────────────────
@@ -65,6 +50,10 @@ export class WsClient {
   // ── Public getters for identity fields ───────────────────────────────────
   get name(): string { return this.myName; }
   get color(): string { return this.myColor; }
+  /** The room this client is connected to or trying to reach. */
+  get room(): string { return this.roomId; }
+  /** False on a host that does not provide WebSockets, or while the first attempt is running. */
+  get hasBeenConnected(): boolean { return this.everConnected; }
 
   /** Change the name and colour used from now on, including for the next connection. */
   setIdentity(name: string, color: string): void {
@@ -141,18 +130,8 @@ export class WsClient {
     this._setStatus('offline');
   }
 
-  /**
-   * Send a message to the server.
-   * When polling fallback is active, commit messages are persisted via REST
-   * instead of being queued for a WS connection that will not come back.
-   * All other messages are still queued (they will send if WS reconnects).
-   */
+  /** Send a message to the server, or queue it until the connection is back. */
   send(data: WsMessage): void {
-    // Route commit writes to REST when in polling fallback mode.
-    if (this.polling?.isActive() && isCommitMessage(data)) {
-      void this.polling.postCommit(data.sha, data.commit);
-      return;
-    }
     const json = JSON.stringify(data);
     if (this.socket?.readyState === WebSocket.OPEN) {
       try { this.socket.send(json); } catch { /* ignore */ }
@@ -207,17 +186,11 @@ export class WsClient {
     return this.polling?.isActive() ?? false;
   }
 
-  /**
-   * Start the REST polling fallback.  Called by CollaborationManager when the
-   * WS connection has permanently failed (max retries exceeded).
-   *
-   * @param knownShas – SHAs already in the local git model; prevents re-dispatching
-   *                    commits the client already has on the first poll.
-   */
-  startPolling(knownShas: Set<string>): void {
-    if (this.polling?.isActive()) return; // already polling
+  /** Receive the room's commits via REST while there is no connection. Does nothing if it already does. */
+  startPolling(options: PollingOptions): void {
+    if (this.polling?.isActive()) return;
     this.polling = new PollingFallback(this.roomId, (msg) => this.onMessage?.(msg));
-    this.polling.start(knownShas);
+    this.polling.start(options);
   }
 
   /** Stop the REST polling fallback. Called when WS is about to reconnect. */
@@ -251,6 +224,7 @@ export class WsClient {
 
     ws.addEventListener('open', () => {
       this.retryCount = 0;
+      this.everConnected = true;
       this.intentionalClose = false;
       this._setStatus('connected');
       this._resetHeartbeat();
@@ -325,12 +299,7 @@ export class WsClient {
   private _scheduleReconnect(closeCode: number): void {
     if (this.retryCount >= MAX_RETRIES) {
       this._setStatus('offline');
-      showToast('🔴 Connection lost. Please refresh.', true);
-      const peerStatus = document.getElementById('peerStatus');
-      if (peerStatus) {
-        peerStatus.textContent = '🔴 Offline — refresh to reconnect';
-        peerStatus.className = 'peer-status err';
-      }
+      if (this.everConnected) showToast('🔴 Live connection lost. Commits are still saved.', true);
       return;
     }
 
@@ -345,15 +314,9 @@ export class WsClient {
     const jitter = base * 0.2 * (secureRandomFloat * 2 - 1);
     const delay = Math.round(base + jitter);
 
-    const peerStatus = document.getElementById('peerStatus');
-    if (peerStatus) {
-      peerStatus.textContent = `🟡 Reconnecting (${this.retryCount}/${MAX_RETRIES})…`;
-      peerStatus.className = 'peer-status reconnecting';
-    }
-
     if (closeCode !== 1000 && closeCode !== 1001) {
       // Non-clean close (e.g. 1006 = abnormal) — show toast on first retry
-      if (this.retryCount === 1) {
+      if (this.retryCount === 1 && this.everConnected) {
         showToast(`🟡 Disconnected — reconnecting…`);
       }
     }

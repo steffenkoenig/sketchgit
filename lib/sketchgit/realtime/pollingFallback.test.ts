@@ -23,186 +23,147 @@ function makeCommitItem(sha: string, branch = 'main') {
   };
 }
 
+function answer(body: unknown, status = 200): Response {
+  return { ok: status < 400, status, json: async () => body } as Response;
+}
+
+/** A server that knows these commits. The list without drawings leaves the drawing out, as the real one does. */
+function serve(commits: ReturnType<typeof makeCommitItem>[], state: object = {}) {
+  vi.mocked(fetch).mockImplementation(async (url) =>
+    answer(String(url).includes('canvas=true') ? { commits, ...state } : { commits: commits.map(({ sha }) => ({ sha })) }),
+  );
+}
+
+const urls = () => vi.mocked(fetch).mock.calls.map(([url]) => String(url));
+
 // ─── Tests ────────────────────────────────────────────────────────────────────
 
 describe('PollingFallback', () => {
+  let received: WsMessage[];
+  let known: Set<string>;
+  let fallback: PollingFallback;
+  const onDenied = vi.fn();
+
+  const start = (loadRoom = false) =>
+    fallback.start({ isKnown: (sha) => known.has(sha), loadRoom, onDenied });
+  const settle = () => vi.advanceTimersByTimeAsync(0);
+  const nextPoll = () => vi.advanceTimersByTimeAsync(POLL_INTERVAL_MS);
+
   beforeEach(() => {
     vi.useFakeTimers();
     vi.stubGlobal('fetch', vi.fn());
+    onDenied.mockClear();
+    received = [];
+    known = new Set();
+    fallback = new PollingFallback('room 1', (msg) => {
+      received.push(msg);
+      if (msg.type === 'commit') known.add(msg.sha as string);
+    });
+    serve([]);
   });
 
   afterEach(() => {
+    fallback.stop();
     vi.useRealTimers();
     vi.unstubAllGlobals();
   });
 
-  it('isActive() is false before start()', () => {
-    const fb = new PollingFallback('room1', vi.fn());
-    expect(fb.isActive()).toBe(false);
+  it('is active between start() and stop()', () => {
+    expect(fallback.isActive()).toBe(false);
+    start();
+    expect(fallback.isActive()).toBe(true);
+    fallback.stop();
+    expect(fallback.isActive()).toBe(false);
   });
 
-  it('isActive() is true after start() and false after stop()', () => {
-    const fb = new PollingFallback('room1', vi.fn());
-    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ commits: [] }) } as Response);
-    fb.start(new Set());
-    expect(fb.isActive()).toBe(true);
-    fb.stop();
-    expect(fb.isActive()).toBe(false);
+  it('dispatches only commits the client does not have', async () => {
+    known.add('sha1');
+    serve([makeCommitItem('sha1'), makeCommitItem('sha2')]);
+    start();
+    await settle();
+    expect(received.map((msg) => msg.sha)).toEqual(['sha2']);
   });
 
-  it('dispatches only new commits (not already in knownShas)', async () => {
-    const received: WsMessage[] = [];
-    const fb = new PollingFallback('room1', (msg) => received.push(msg));
-    vi.mocked(fetch).mockResolvedValue({
-      ok: true,
-      json: async () => ({ commits: [makeCommitItem('sha1'), makeCommitItem('sha2')] }),
-    } as Response);
-
-    // sha1 is already known; only sha2 should be dispatched
-    fb.start(new Set(['sha1']));
-    // Flush the immediate poll's microtasks
-    await Promise.resolve();
-    await Promise.resolve();
-
+  it('dispatches a commit once', async () => {
+    serve([makeCommitItem('sha1')]);
+    start();
+    await settle();
+    await nextPoll();
     expect(received).toHaveLength(1);
-    expect((received[0] as any).sha).toBe('sha2');
-    fb.stop();
   });
 
-  it('polls again after POLL_INTERVAL_MS', async () => {
-    const fb = new PollingFallback('room1', vi.fn());
-    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ commits: [] }) } as Response);
-    fb.start(new Set());
-    // Drain the immediate poll
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const firstCallCount = vi.mocked(fetch).mock.calls.length;
-    // Advance one poll interval and drain its microtasks
-    vi.advanceTimersByTime(POLL_INTERVAL_MS);
-    await Promise.resolve();
-    await Promise.resolve();
-    expect(vi.mocked(fetch).mock.calls.length).toBeGreaterThan(firstCallCount);
-
-    fb.stop();
+  it('does not download the drawings when there is nothing new', async () => {
+    known.add('sha1');
+    serve([makeCommitItem('sha1')]);
+    start();
+    await settle();
+    await nextPoll();
+    expect(urls()).toEqual(Array(2).fill('/api/rooms/room%201/commits?take=50'));
   });
 
-  it('does not poll after stop()', async () => {
-    const fb = new PollingFallback('room1', vi.fn());
-    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ commits: [] }) } as Response);
-    fb.start(new Set());
-    await Promise.resolve();
-    fb.stop();
-
-    const callCount = vi.mocked(fetch).mock.calls.length;
-    vi.advanceTimersByTime(POLL_INTERVAL_MS * 3);
-    await Promise.resolve();
-    expect(vi.mocked(fetch).mock.calls.length).toBe(callCount);
+  it('loads the whole room first when asked to', async () => {
+    serve([makeCommitItem('sha1')], { branches: { main: 'sha1' }, HEAD: 'main', detached: null });
+    start(true);
+    await settle();
+    expect(received).toEqual([{
+      type: 'fullsync', commits: { sha1: makeCommitItem('sha1') }, branches: { main: 'sha1' }, HEAD: 'main', detached: null,
+    }]);
   });
 
-  it('does not dispatch the same SHA twice across multiple polls', async () => {
-    const received: WsMessage[] = [];
-    const fb = new PollingFallback('room1', (msg) => received.push(msg));
-    vi.mocked(fetch).mockResolvedValue({
-      ok: true,
-      json: async () => ({ commits: [makeCommitItem('sha-abc')] }),
-    } as Response);
-
-    fb.start(new Set());
-    await Promise.resolve();
-    await Promise.resolve();
-
-    vi.advanceTimersByTime(POLL_INTERVAL_MS);
-    await Promise.resolve();
-    await Promise.resolve();
-
-    // sha-abc should only be dispatched once
-    const count = received.filter((m) => (m as any).sha === 'sha-abc').length;
-    expect(count).toBe(1);
-
-    fb.stop();
+  it('treats a room that is not on the server yet as empty and finds its first commit', async () => {
+    vi.mocked(fetch).mockResolvedValue(answer({ code: 'ROOM_NOT_FOUND' }, 404));
+    start(true);
+    await settle();
+    expect(received).toEqual([]);
+    serve([makeCommitItem('sha1')]);
+    await nextPoll();
+    expect(received.map((msg) => msg.type)).toEqual(['commit']);
   });
 
-  it('builds the correct fetch URL with canvas=true', async () => {
-    const fb = new PollingFallback('my-room', vi.fn());
-    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ commits: [] }) } as Response);
-    fb.start(new Set());
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(vi.mocked(fetch)).toHaveBeenCalledWith(
-      '/api/rooms/my-room/commits?take=50&canvas=true',
-    );
-    fb.stop();
-  });
-
-  it('URL-encodes the roomId', async () => {
-    const fb = new PollingFallback('room with spaces', vi.fn());
-    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ commits: [] }) } as Response);
-    fb.start(new Set());
-    await Promise.resolve();
-    await Promise.resolve();
-
-    const url = vi.mocked(fetch).mock.calls[0][0] as string;
-    expect(url).toContain('room%20with%20spaces');
-    fb.stop();
-  });
-
-  it('does not throw when fetch fails (network error)', async () => {
-    const fb = new PollingFallback('room1', vi.fn());
+  it('asks for the room again after a network error', async () => {
     vi.mocked(fetch).mockRejectedValue(new Error('network error'));
-    fb.start(new Set());
-    // Give the immediate poll a chance to run and recover
-    await Promise.resolve();
-    await Promise.resolve();
-    fb.stop();
+    start(true);
+    await settle();
+    serve([makeCommitItem('sha1')]);
+    await nextPoll();
+    expect(received.map((msg) => msg.type)).toEqual(['fullsync']);
   });
 
-  it('does not dispatch when fetch returns non-OK status', async () => {
-    const received: WsMessage[] = [];
-    const fb = new PollingFallback('room1', (msg) => received.push(msg));
-    vi.mocked(fetch).mockResolvedValue({ ok: false, status: 503, json: async () => ({}) } as Response);
-    fb.start(new Set());
-    await Promise.resolve();
-    await Promise.resolve();
-
-    expect(received).toHaveLength(0);
-    fb.stop();
-  });
-});
-
-// ─── postCommit ───────────────────────────────────────────────────────────────
-
-describe('PollingFallback.postCommit', () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.stubGlobal('fetch', vi.fn());
+  it('dispatches nothing when the server fails', async () => {
+    vi.mocked(fetch).mockResolvedValue(answer({}, 503));
+    start();
+    await settle();
+    expect(received).toEqual([]);
+    expect(fallback.isActive()).toBe(true);
   });
 
-  afterEach(() => {
-    vi.useRealTimers();
-    vi.unstubAllGlobals();
+  it.each([
+    [401, 'ROOM_PASSWORD_REQUIRED', 'PASSWORD_REQUIRED'],
+    [403, 'FORBIDDEN', 'FORBIDDEN'],
+  ])('stops and tells the app when access is refused (%i)', async (status, code, reason) => {
+    vi.mocked(fetch).mockResolvedValue(answer({ code }, status));
+    start(true);
+    await settle();
+    await nextPoll();
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fallback.isActive()).toBe(false);
+    expect(onDenied).toHaveBeenCalledWith(reason);
   });
 
-  it('POSTs the commit to the REST endpoint', async () => {
-    vi.mocked(fetch).mockResolvedValue({ ok: true, json: async () => ({ sha: 'sha1' }) } as Response);
-    const fb = new PollingFallback('room1', vi.fn());
-    const commit = { branch: 'main', message: 'test', canvas: '{}', parents: [] };
-    await fb.postCommit('sha1', commit);
-
-    expect(fetch).toHaveBeenCalledWith(
-      '/api/rooms/room1/commits',
-      expect.objectContaining({
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sha: 'sha1', commit }),
-      }),
-    );
+  it('ignores an answer that arrives after stop()', async () => {
+    serve([makeCommitItem('sha1')]);
+    start(true);
+    fallback.stop();
+    await settle();
+    await nextPoll();
+    expect(received).toEqual([]);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 
-  it('does not throw on network error', async () => {
-    vi.mocked(fetch).mockRejectedValue(new Error('offline'));
-    const fb = new PollingFallback('room1', vi.fn());
-    await expect(fb.postCommit('sha1', {})).resolves.not.toThrow();
+  it('does not start a second request while one is running', async () => {
+    vi.mocked(fetch).mockReturnValue(new Promise(() => {}));
+    start();
+    await nextPoll();
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

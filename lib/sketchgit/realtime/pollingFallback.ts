@@ -1,22 +1,18 @@
 /**
- * PollingFallback – REST-based read/write fallback when the WebSocket server
- * is unreachable (e.g. deployed on Vercel without a dedicated WS backend).
+ * PollingFallback – receives a room's commits via REST while there is no
+ * WebSocket connection: on a host that cannot provide one (e.g. Vercel), or
+ * after the connection was lost.
  *
- * When active it:
- *  - Polls `GET /api/rooms/[roomId]/commits?canvas=true` every POLL_INTERVAL_MS
- *    and dispatches synthetic WsMessage objects for commits not yet seen locally.
- *  - Provides `postCommit()` to persist new commits via REST instead of WS.
- *
- * The caller is responsible for starting/stopping this class in response to
- * WsClient status changes.  All WS-only features (live cursors, draw sync,
- * presenter mode) remain unavailable while polling is active.
+ * It dispatches the same messages the WebSocket server would send. Commits are
+ * always sent via REST, so saving works with and without it. Live cursors, draw
+ * sync and presenter mode remain unavailable while polling is active.
  */
 
 import { WsMessage } from '../types';
 import { logger } from '../logger';
 
 /** How often to check for new commits from peers (milliseconds). */
-export const POLL_INTERVAL_MS = 5_000;
+export const POLL_INTERVAL_MS = 10_000;
 
 /** Commit shape returned by GET /api/rooms/[roomId]/commits?canvas=true */
 export interface PolledCommit {
@@ -30,10 +26,31 @@ export interface PolledCommit {
   isMerge: boolean;
 }
 
+interface PolledState {
+  commits: PolledCommit[];
+  branches?: Record<string, string>;
+  HEAD?: string;
+  detached?: string | null;
+}
+
+export interface PollingOptions {
+  /** True when the client already has this commit. */
+  isKnown: (sha: string) => boolean;
+  /** Load the whole room first, for a client that has not received it yet. */
+  loadRoom: boolean;
+  /** The server refuses access. Polling has stopped. */
+  onDenied?: (reason: string) => void;
+}
+
+/** Answer of a request: the data, or null when there is nothing (new). */
+type Answer<T> = T | null;
+
 export class PollingFallback {
   private intervalId: ReturnType<typeof setInterval> | null = null;
   private active = false;
-  private knownShas = new Set<string>();
+  private polling = false;
+  private needsRoom = false;
+  private options: PollingOptions = { isKnown: () => false, loadRoom: false };
 
   /**
    * @param roomId    – room to poll (must match the WsClient roomId)
@@ -44,17 +61,16 @@ export class PollingFallback {
     private readonly onMessage: (msg: WsMessage) => void,
   ) {}
 
-  /**
-   * Start polling.  Pass the set of commit SHAs already in the local git model
-   * so the first poll does not re-dispatch commits the client already has.
-   */
-  start(initialShas: Set<string>): void {
+  start(options: PollingOptions): void {
     if (this.active) return;
-    this.knownShas = new Set(initialShas);
+    this.options = options;
+    this.needsRoom = options.loadRoom;
     this.active = true;
     // Run an immediate poll so the UI is up-to-date right away.
     void this._poll();
-    this.intervalId = setInterval(() => void this._poll(), POLL_INTERVAL_MS);
+    this.intervalId = setInterval(() => {
+      if (!document.hidden) void this._poll();
+    }, POLL_INTERVAL_MS);
   }
 
   /** Stop polling. Safe to call multiple times. */
@@ -70,73 +86,65 @@ export class PollingFallback {
     return this.active;
   }
 
-  /**
-   * Persist a commit to the database via REST.
-   * Called by WsClient.send() when routing a commit message in polling mode.
-   */
-  async postCommit(sha: string, commit: unknown): Promise<void> {
-    try {
-      const res = await fetch(
-        `/api/rooms/${encodeURIComponent(this.roomId)}/commits`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ sha, commit }),
-        },
-      );
-      if (!res.ok) {
-        logger.warn(
-          { status: res.status },
-          '[PollingFallback] Failed to POST commit',
-        );
-      }
-    } catch (err) {
-      logger.warn(
-        { error: err instanceof Error ? err.message : String(err) },
-        '[PollingFallback] Network error posting commit',
-      );
-    }
-  }
-
   // ─── Internal ──────────────────────────────────────────────────────────────
 
   private async _poll(): Promise<void> {
-    if (!this.active) return;
+    // A slow answer must not be overtaken by the next one.
+    if (!this.active || this.polling) return;
+    this.polling = true;
     try {
-      const res = await fetch(
-        `/api/rooms/${encodeURIComponent(this.roomId)}/commits?take=50&canvas=true`,
-      );
-      if (!res.ok) {
-        logger.warn(
-          { status: res.status },
-          '[PollingFallback] Failed to poll commits',
-        );
-        return;
-      }
-      const body = (await res.json()) as { commits: PolledCommit[] };
-      for (const c of body.commits) {
-        if (!this.knownShas.has(c.sha)) {
-          this.knownShas.add(c.sha);
-          this.onMessage({
-            type: 'commit',
-            sha: c.sha,
-            commit: {
-              parent: c.parent,
-              parents: c.parents,
-              branch: c.branch,
-              message: c.message,
-              ts: c.ts,
-              canvas: c.canvas,
-              isMerge: c.isMerge,
-            },
-          });
-        }
-      }
+      if (this.needsRoom) await this._loadRoom();
+      else await this._loadNewCommits();
     } catch (err) {
       logger.warn(
         { error: err instanceof Error ? err.message : String(err) },
         '[PollingFallback] Error polling commits',
       );
+    } finally {
+      this.polling = false;
     }
+  }
+
+  private async _loadRoom(): Promise<void> {
+    const state = await this._get<PolledState>('take=50&canvas=true');
+    if (!state) return;
+    this.needsRoom = false;
+    if (state.commits.length === 0) return;
+    this.onMessage({
+      type: 'fullsync',
+      commits: Object.fromEntries(state.commits.map((commit) => [commit.sha, commit])),
+      branches: state.branches ?? {},
+      HEAD: state.HEAD,
+      detached: state.detached ?? null,
+    });
+  }
+
+  private async _loadNewCommits(): Promise<void> {
+    // The drawings are large, so ask for them only when there is something new.
+    const list = await this._get<{ commits: { sha: string }[] }>('take=50');
+    if (!list || list.commits.every(({ sha }) => this.options.isKnown(sha))) return;
+    const state = await this._get<PolledState>('take=50&canvas=true');
+    for (const { sha, ...commit } of state?.commits ?? []) {
+      if (!this.options.isKnown(sha)) this.onMessage({ type: 'commit', sha, commit });
+    }
+  }
+
+  private async _get<T>(query: string): Promise<Answer<T>> {
+    const res = await fetch(`/api/rooms/${encodeURIComponent(this.roomId)}/commits?${query}`);
+    // stop() may have been called in the meantime, e.g. because of a room switch.
+    if (!this.active) return null;
+    if (res.ok) return (await res.json()) as T;
+    // A room exists on the server from its first commit on.
+    if (res.status === 404) {
+      this.needsRoom = false;
+      return null;
+    }
+    logger.warn({ status: res.status }, '[PollingFallback] Failed to poll commits');
+    if (res.status === 401 || res.status === 403) {
+      this.stop();
+      const body = (await res.json().catch(() => null)) as { code?: string } | null;
+      this.options.onDenied?.(body?.code === 'ROOM_PASSWORD_REQUIRED' ? 'PASSWORD_REQUIRED' : 'FORBIDDEN');
+    }
+    return null;
   }
 }

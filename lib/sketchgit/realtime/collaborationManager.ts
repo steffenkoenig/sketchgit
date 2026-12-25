@@ -35,8 +35,11 @@ export interface CollabCallbacks {
   getGitState: () => { commits: Record<string, unknown>; branches: Record<string, string>; HEAD: string; detached: string | null };
   /** Apply a fullsync payload from another peer or the server. */
   applyGitState: (state: { commits: Record<string, unknown>; branches: Record<string, string>; HEAD: string; detached: string | null }) => void;
-  /** Called when a peer broadcasts a commit we don't have yet. */
-  receiveCommit: (sha: string, commit: unknown) => void;
+  /**
+   * Called for a commit of a peer that we don't have yet.
+   * @param isLive – true when the drawing itself is kept in sync by the live connection.
+   */
+  receiveCommit: (sha: string, commit: unknown, isLive: boolean) => void;
   /**
    * P053 – Apply a branch pointer update received from a peer (rollback relay).
    * Only called when `isRollback` is true in the branch-update message.
@@ -78,6 +81,10 @@ export interface CollabCallbacks {
 export class CollaborationManager {
   wsClientId: string | null = null;
   currentRoomId = 'default';
+  /** The room whose commits this client has received; null before the first. */
+  private loadedRoomId: string | null = null;
+  /** Identifies this client in REST requests until the server has assigned an id. */
+  private readonly provisionalClientId = crypto.randomUUID();
   /** P091 – this client's own role in the current room; null until the welcome handshake completes. */
   myRole: string | null = null;
 
@@ -142,35 +149,42 @@ export class CollaborationManager {
    * failures for those event types should not interrupt the UX.
    */
   private _postEvent(path: string, body: Record<string, unknown>): void {
-    // Guard: do not send REST events before the welcome handshake assigns a clientId.
-    if (!this.wsClientId) return;
-    const fullBody = { clientId: this.wsClientId, ...body };
+    // Live events mean nothing before the welcome handshake. Commits must be saved in any case: a host
+    // without WebSockets never welcomes anybody.
+    if (!this.wsClientId && path !== 'commits') return;
+    const roomId = this.wsClientId ? this.currentRoomId : this.ws.room;
+    const fullBody = { clientId: this.wsClientId ?? this.provisionalClientId, ...body };
     const queueable = OFFLINE_QUEUEABLE_PATHS.has(path as OfflineActionPath);
 
     if (queueable && !isOnline()) {
-      void this._queueOfflineAction(path as OfflineActionPath, fullBody);
+      void this._queueOfflineAction(roomId, path as OfflineActionPath, fullBody);
       return;
     }
 
-    const url = `/api/rooms/${encodeURIComponent(this.currentRoomId)}/${path}`;
+    const url = `/api/rooms/${encodeURIComponent(roomId)}/${path}`;
     fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(fullBody),
+    }).then((res) => {
+      if (path === 'commits' && !res.ok) {
+        logger.warn(`[CollabManager] Commit rejected (${res.status})`);
+        showToast('⚠ The commit could not be saved on the server', true);
+      }
     }).catch((err: unknown) => {
       logger.warn(`[CollabManager] REST event failed (${path}): ${String(err)}`);
       // P092 – navigator.onLine can false-negative (report online on a dead
       // connection); a request that fails anyway is queued as a fallback so
       // draw/commit data isn't silently dropped on a flaky connection.
-      if (queueable) void this._queueOfflineAction(path as OfflineActionPath, fullBody);
+      if (queueable) void this._queueOfflineAction(roomId, path as OfflineActionPath, fullBody);
     });
   }
 
   /** P092 – persists a draw/commit action to the offline queue and updates the UI badge. */
-  private async _queueOfflineAction(path: OfflineActionPath, body: Record<string, unknown>): Promise<void> {
+  private async _queueOfflineAction(roomId: string, path: OfflineActionPath, body: Record<string, unknown>): Promise<void> {
     await enqueueAction({
       id: crypto.randomUUID(),
-      roomId: this.currentRoomId,
+      roomId,
       path,
       body,
       ts: Date.now(),
@@ -179,13 +193,10 @@ export class CollaborationManager {
   }
 
   /**
-   * P092 – Replays the offline queue for the current room. Called once the
-   * WS handshake confirms a live connection (the `welcome` case below) —
-   * a more reliable "we're really back online" signal than the browser's
-   * `online` event alone, since that can fire before the WebSocket itself
-   * has finished reconnecting.
+   * P092 – Replays the offline queue for the current room. Called once the server is known to be
+   * reachable, which the browser's `online` event alone does not say.
    */
-  private async _drainOfflineQueue(): Promise<void> {
+  async syncOfflineQueue(): Promise<void> {
     const result = await drainOfflineQueue(this.currentRoomId, () => this.cb.onOfflineQueueChanged?.());
     if (result.synced > 0) {
       showToast(`✓ Synced ${result.synced} offline change${result.synced === 1 ? '' : 's'}`);
@@ -196,44 +207,50 @@ export class CollaborationManager {
     this.cb.onOfflineQueueChanged?.();
   }
 
+  /** Make a room the current one: in the URL, in the invite link and for the next visit. */
+  private enterRoom(roomId: string): void {
+    this.currentRoomId = roomId;
+
+    // Reflect room id in the URL bar.  Only inject `?branch=` when the
+    // incoming URL carries no branch param – preserving a deep-link
+    // `?branch=feat` so that applyGitState() can still honour it.
+    const url = new URL(window.location.href);
+    url.searchParams.set('room', this.currentRoomId);
+    if (!url.searchParams.get('branch')) {
+      const gitState = this.cb.getGitState();
+      const initBranch = gitState.detached ? undefined : gitState.HEAD;
+      if (initBranch) url.searchParams.set('branch', initBranch);
+    }
+    window.history.replaceState({}, '', url.toString());
+
+    // Build the invite link from the finalised URL so it includes the
+    // correct room (and branch, if one was just set above).
+    const link = this.roomInviteLink(this.currentRoomId);
+    const myPeerEl = document.getElementById('myPeerId');
+    if (myPeerEl) myPeerEl.textContent = link;
+
+    // Notify the app layer so it can persist the last-visited room.
+    this.cb.onRoomJoined?.(this.currentRoomId);
+  }
+
   // ─── Message routing ──────────────────────────────────────────────────────
 
   private handleMessage(data: WsMessage): void {
     switch (data.type) {
       case 'welcome': {
         this.wsClientId = data.clientId as string;
-        this.currentRoomId = (data.roomId as string) || this.currentRoomId;
+        this.enterRoom((data.roomId as string) || this.currentRoomId);
+        this.loadedRoomId = this.currentRoomId;
         if (typeof data.role === 'string') {
           this.myRole = data.role;
           this.cb.onRoleChanged?.(data.role);
         }
-
-        // Reflect room id in the URL bar.  Only inject `?branch=` when the
-        // incoming URL carries no branch param – preserving a deep-link
-        // `?branch=feat` so that applyGitState() can still honour it.
-        const url = new URL(window.location.href);
-        url.searchParams.set('room', this.currentRoomId);
-        if (!url.searchParams.get('branch')) {
-          const gitState = this.cb.getGitState();
-          const initBranch = gitState.detached ? undefined : gitState.HEAD;
-          if (initBranch) url.searchParams.set('branch', initBranch);
-        }
-        window.history.replaceState({}, '', url.toString());
-
-        // Build the invite link from the finalised URL so it includes the
-        // correct room (and branch, if one was just set above).
-        const link = this.roomInviteLink(this.currentRoomId);
-        const myPeerEl = document.getElementById('myPeerId');
-        if (myPeerEl) myPeerEl.textContent = link;
 
         const peerStatus = document.getElementById('peerStatus');
         if (peerStatus) {
           peerStatus.textContent = `✓ Connected to room '${this.currentRoomId}'`;
           peerStatus.className = 'peer-status ok';
         }
-
-        // Notify the app layer so it can persist the last-visited room.
-        this.cb.onRoomJoined?.(this.currentRoomId);
 
         // Announce profile via REST so the server can update WS client state.
         const gitStateForProfile = this.cb.getGitState();
@@ -250,7 +267,7 @@ export class CollaborationManager {
         // P092 – a live WS connection means we're genuinely back online;
         // replay anything queued while disconnected (including across a
         // reload, since the queue is IndexedDB-backed).
-        void this._drainOfflineQueue();
+        void this.syncOfflineQueue();
         break;
       }
 
@@ -315,7 +332,9 @@ export class CollaborationManager {
       }
 
       case 'commit': {
-        this.cb.receiveCommit(data.sha as string, data.commit);
+        // Polling also returns this client's own commits, and a reconnect repeats old ones.
+        if ((data.sha as string) in this.cb.getGitState().commits) break;
+        this.cb.receiveCommit(data.sha as string, data.commit, this.ws.isConnected());
         this.cb.renderTimeline();
         showToast('📥 Commit received: ' + (data.commit as { message: string })?.message);
         break;
@@ -363,6 +382,7 @@ export class CollaborationManager {
           HEAD: data.HEAD as string,
           detached: (data.detached as string | null) ?? null,
         });
+        this.loadedRoomId = this.ws.room;
         // Reset delta snapshot so the next broadcast is a full draw.
         this.lastBroadcastSnapshot = {};
         this.cb.renderTimeline();
@@ -450,21 +470,30 @@ export class CollaborationManager {
       this.presenterClientId = null;
     }
 
-    if (status === 'offline') {
-      // WebSocket has permanently failed – start REST polling so the app
-      // continues to receive new commits and can persist its own work.
-      const gitState = this.cb.getGitState();
-      const knownShas = new Set(Object.keys(gitState.commits));
-      this.ws.startPolling(knownShas);
-
-      const peerStatus = document.getElementById('peerStatus');
-      if (peerStatus) {
-        peerStatus.textContent = '📡 Polling mode – real-time features paused';
-        peerStatus.className = 'peer-status polling';
-      }
-    } else if (status === 'connecting') {
-      // A new WS connection attempt is starting – stop any active polling.
+    if (status === 'reconnecting' || status === 'offline') {
+      this.startFallback();
+    } else {
       this.ws.stopPolling();
+    }
+  }
+
+  /** Without a connection, load the room and receive new commits via REST. */
+  private startFallback(): void {
+    const { room } = this.ws;
+    if (this.currentRoomId !== room) this.enterRoom(room);
+    this.ws.startPolling({
+      isKnown: (sha) => sha in this.cb.getGitState().commits,
+      loadRoom: this.loadedRoomId !== room,
+      onDenied: (reason) => this.cb.onAccessDenied?.(reason, room),
+    });
+    void this.syncOfflineQueue();
+
+    const peerStatus = document.getElementById('peerStatus');
+    if (peerStatus) {
+      peerStatus.textContent = this.ws.hasBeenConnected
+        ? '🟡 Live connection lost. Commits are saved, live drawing is paused.'
+        : '📡 Commits are saved and shared. Live drawing is not available here.';
+      peerStatus.className = 'peer-status polling';
     }
   }
 

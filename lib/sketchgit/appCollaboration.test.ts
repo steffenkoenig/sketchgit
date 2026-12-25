@@ -171,8 +171,8 @@ describe('setupCollaborationManager', () => {
           const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
           const injectedOptions = (collab as any).options;
 
-          injectedOptions.receiveCommit('sha3', { message: 'test' });
-          expect(mockGit.commits['sha3']).toEqual({ message: 'test' });
+          injectedOptions.receiveCommit('sha3', { message: 'test', branch: 'main', canvas: '{}' }, true);
+          expect(mockGit.commits['sha3']).toMatchObject({ sha: 'sha3', message: 'test' });
       });
 
       it('applyBranchUpdate updates git branches', () => {

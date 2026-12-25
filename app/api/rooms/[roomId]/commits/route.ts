@@ -14,6 +14,8 @@ import {
   saveCommitWithDelta,
   appendRoomEvent,
   loadRoomSnapshot,
+  ensureRoom,
+  resolveRoomId,
 } from "@/lib/db/roomRepository";
 import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
 import { validateCommitMessage } from "@/lib/server/commitValidation";
@@ -30,6 +32,9 @@ export const CommitsQuerySchema = z.object({
     .transform((v) => v === "true"),
 });
 
+/** Ids the client gives to new rooms. */
+const NEW_ROOM_ID = /^[a-zA-Z0-9_-]{1,40}$/;
+
 /** POST body schema – mirrors WsCommitSchema with clientId added. */
 export const CommitRequestSchema = WsCommitSchema.extend({
   clientId: z.string().min(1).max(64),
@@ -41,7 +46,8 @@ export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> }
 ) {
-  const { roomId } = await params;
+  const { roomId: roomIdOrSlug } = await params;
+  const roomId = (await resolveRoomId(roomIdOrSlug)) ?? roomIdOrSlug;
   const url = new URL(req.url);
   const rawQuery = Object.fromEntries(url.searchParams);
 
@@ -89,8 +95,9 @@ export async function GET(
     if (!snapshot) {
       return NextResponse.json({ commits: [], nextCursor: null }, { headers: mutableHeaders() });
     }
+    const { branches, HEAD, detached } = snapshot;
     const commits = Object.values(snapshot.commits);
-    return NextResponse.json({ commits, nextCursor: null }, { headers: mutableHeaders() });
+    return NextResponse.json({ commits, branches, HEAD, detached, nextCursor: null }, { headers: mutableHeaders() });
   }
 
   const { commits: page, nextCursor } = await getCommitPage(roomId, take, cursor);
@@ -126,7 +133,12 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
-  const { roomId } = await params;
+  const { roomId: roomIdOrSlug } = await params;
+  const knownRoomId = await resolveRoomId(roomIdOrSlug);
+  if (!knownRoomId && !NEW_ROOM_ID.test(roomIdOrSlug)) {
+    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
+  }
+  const roomId = knownRoomId ?? roomIdOrSlug;
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {
@@ -161,6 +173,8 @@ export async function POST(
 
   // Persist to DB with delta compression (P033)
   try {
+    // Without a WebSocket server nobody has created the room when the first commit arrives.
+    await ensureRoom(roomId, authSession?.user.id ?? null);
     await saveCommitWithDelta(
       roomId,
       {
