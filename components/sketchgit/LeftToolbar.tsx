@@ -5,7 +5,7 @@
  * P021: Wrapped with React.memo.
  * P025: Accessible labels and aria attributes.
  *
- * Only drawing tools and zoom controls live here.
+ * Only drawing tools live here. The zoom buttons are in ViewControls.
  * All per-shape style settings (stroke, fill, opacity, etc.) have been moved
  * to the contextual PropertiesPanel which appears when a tool or shape is selected.
  */
@@ -69,19 +69,6 @@ export const LeftToolbar = React.memo(function LeftToolbar({ call }: LeftToolbar
       <button className="tbtn" id="teraser" onClick={() => call("setTool", "eraser")} aria-label="Eraser tool (X)" aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 20H7L3 16l13-13 7 7-3 3"/><line x1="6" y1="20" x2="19" y2="20"/></svg>
         <span className="tt" aria-hidden="true">Eraser (X)</span>
-      </button>
-      <div className="tsep" role="separator"></div>
-      <button className="tbtn" onClick={() => call("zoomIn")} aria-label="Zoom in (+)">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="11" y1="8" x2="11" y2="14"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
-        <span className="tt" aria-hidden="true">Zoom In (+)</span>
-      </button>
-      <button className="tbtn" onClick={() => call("zoomOut")} aria-label="Zoom out (-)">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/><line x1="8" y1="11" x2="14" y2="11"/></svg>
-        <span className="tt" aria-hidden="true">Zoom Out (-)</span>
-      </button>
-      <button className="tbtn" onClick={() => call("resetZoom")} aria-label="Reset zoom to 100%">
-        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></svg>
-        <span className="tt" aria-hidden="true">Reset View</span>
       </button>
     </div>
   );

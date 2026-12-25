@@ -133,6 +133,11 @@ canvas{position:absolute;top:0;left:0}
 .rcursor-name{font-size:9px;padding:2px 6px;border-radius:4px;color:white;margin-top:1px;white-space:nowrap;font-family:'Fira Code',monospace}
 
 /* dirty banner */
+#viewbar{position:absolute;left:12px;bottom:12px;z-index:20;display:flex;background:var(--s2);border:1px solid var(--bdr);border-radius:9px;overflow:hidden}
+.vbtn{width:34px;height:34px;background:transparent;border:none;color:var(--tx2);cursor:pointer;display:flex;align-items:center;justify-content:center}
+.vbtn:hover{background:var(--s3);color:var(--tx)}
+.vbtn:focus-visible{outline:2px solid var(--a1);outline-offset:-2px}
+.vbtn svg{width:16px;height:16px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 #dirty{position:absolute;bottom:14px;left:50%;transform:translateX(-50%);background:var(--s2);border:1px solid var(--bdr);border-radius:20px;padding:6px 14px;font-size:11px;color:var(--tx2);display:flex;align-items:center;gap:8px;z-index:20;transition:opacity .3s;backdrop-filter:blur(6px)}
 #dirty.hide{opacity:0;pointer-events:none}
 #dirty .yd{width:6px;height:6px;border-radius:50%;background:var(--a4);animation:blink 1.5s infinite}
@@ -326,6 +331,8 @@ canvas{position:absolute;top:0;left:0}
 /* ===== P085 – MOBILE / RESPONSIVE ===== */
 /* Narrow screens (≤ 768 px – tablets, phones in landscape or portrait)        */
 @media (max-width: 768px) {
+  /* Above the "uncommitted changes" hint, which takes the whole width here. */
+  #viewbar{bottom:66px}
   :root {
     --tbw: 48px;   /* shrink left toolbar to reclaim canvas space */
     --tlh: 160px;  /* reduce timeline panel height */

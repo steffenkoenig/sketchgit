@@ -534,7 +534,7 @@ describe('CanvasEngine – zoom controls', () => {
     const { engine } = makeEngine();
     engine.init();
     engine.zoomIn();
-    expect(mockCanvasInstance.setZoom).toHaveBeenCalledWith(1.2);
+    expect(mockCanvasInstance.zoomToPoint).toHaveBeenCalledWith(expect.objectContaining({ x: 400, y: 300 }), 1.2);
   });
 
   it('zoomOut() divides current zoom by 1.2', () => {
@@ -542,7 +542,23 @@ describe('CanvasEngine – zoom controls', () => {
     const { engine } = makeEngine();
     engine.init();
     engine.zoomOut();
-    expect(mockCanvasInstance.setZoom).toHaveBeenCalledWith(1 / 1.2);
+    expect(mockCanvasInstance.zoomToPoint).toHaveBeenCalledWith(expect.objectContaining({ x: 400, y: 300 }), 1 / 1.2);
+  });
+
+  it('zoomToFit() moves the viewport to the drawing', () => {
+    const { engine } = makeEngine();
+    engine.init();
+    const far = { getBoundingRect: () => ({ left: 5000, top: 3000, width: 100, height: 100 }) };
+    mockCanvasInstance.getObjects.mockReturnValueOnce([far]);
+    engine.zoomToFit();
+    expect(mockCanvasInstance.setViewportTransform).toHaveBeenCalledWith([1, 0, 0, 1, 400 - 5050, 300 - 3050]);
+  });
+
+  it('zoomToFit() goes back to 100 % on an empty canvas', () => {
+    const { engine } = makeEngine();
+    engine.init();
+    engine.zoomToFit();
+    expect(mockCanvasInstance.setZoom).toHaveBeenCalledWith(1);
   });
 
   it('resetZoom() sets zoom=1 and resets viewportTransform', () => {
@@ -579,21 +595,30 @@ describe('CanvasEngine – keyboard shortcuts', () => {
     const { engine } = makeEngine();
     engine.init();
     pressKey(engine, '+');
-    expect(mockCanvasInstance.setZoom).toHaveBeenCalled();
+    expect(mockCanvasInstance.zoomToPoint).toHaveBeenCalled();
   });
 
   it('= → zoomIn (numpad)', () => {
     const { engine } = makeEngine();
     engine.init();
     pressKey(engine, '=');
-    expect(mockCanvasInstance.setZoom).toHaveBeenCalled();
+    expect(mockCanvasInstance.zoomToPoint).toHaveBeenCalled();
   });
 
   it('- → zoomOut', () => {
     const { engine } = makeEngine();
     engine.init();
     pressKey(engine, '-');
-    expect(mockCanvasInstance.setZoom).toHaveBeenCalled();
+    expect(mockCanvasInstance.zoomToPoint).toHaveBeenCalled();
+  });
+
+  it('Shift+1 → zoomToFit, whatever character the keyboard layout has there', () => {
+    const { engine } = makeEngine();
+    engine.init();
+    const zoomToFit = vi.spyOn(engine, 'zoomToFit');
+    pressKey(engine, '!', { code: 'Digit1', shiftKey: true });
+    pressKey(engine, '1', { code: 'Digit1' });
+    expect(zoomToFit).toHaveBeenCalledTimes(1);
   });
 
   it('0 → resetZoom', () => {
@@ -686,7 +711,7 @@ describe('CanvasEngine – keyboard shortcuts', () => {
       expect(engine.currentTool).toBe(tool);
       expect(mockCanvasInstance.remove).not.toHaveBeenCalled();
       pressKey(engine, '+');
-      expect(mockCanvasInstance.setZoom).toHaveBeenCalled();
+      expect(mockCanvasInstance.zoomToPoint).toHaveBeenCalled();
     } finally {
       document.body.classList.remove('role-viewer');
     }

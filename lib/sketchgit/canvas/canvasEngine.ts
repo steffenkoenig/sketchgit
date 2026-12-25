@@ -41,6 +41,7 @@ import { migrateCanvasJson } from '../git/canvasSchemaMigrations';
 import { logger } from '../logger';
 import { renderMermaidToDataUrl } from './mermaidRenderer';
 import { nearestPointOnBounds } from './snapEngine';
+import { clampZoom, viewportThatShows } from './fitView';
 
 
 
@@ -1206,7 +1207,7 @@ export class CanvasEngine {
     const dist = Math.hypot(t1.clientX - t0.clientX, t1.clientY - t0.clientY);
     if (dist === 0) return;
     const scale = dist / this.touchStartDist;
-    const zoom = Math.min(Math.max(this.touchStartZoom * scale, 0.1), 10);
+    const zoom = clampZoom(this.touchStartZoom * scale);
     // Zoom centred on the midpoint between the two fingers.
     const midX = (t0.clientX + t1.clientX) / 2;
     const midY = (t0.clientY + t1.clientY) / 2;
@@ -1221,7 +1222,7 @@ export class CanvasEngine {
     const delta = e.e.deltaY;
     let zoom = this.canvas?.getZoom() ?? 1;
     zoom *= 0.999 ** delta;
-    zoom = Math.min(Math.max(zoom, 0.1), 10);
+    zoom = clampZoom(zoom);
     // Fabric v7: zoomToPoint requires a Point instance, not a plain XY literal.
     this.canvas?.zoomToPoint(new Point(e.e.offsetX, e.e.offsetY), zoom);
     e.e.preventDefault();
@@ -1240,7 +1241,9 @@ export class CanvasEngine {
     return false;
   }
 
-  private handleZoomShortcuts(k: string): boolean {
+  private handleZoomShortcuts(e: KeyboardEvent, k: string): boolean {
+    // `code`, because Shift+1 types another character on every keyboard layout.
+    if (e.shiftKey && e.code === 'Digit1') { this.zoomToFit(); return true; }
     if (k === '+' || k === '=') { this.zoomIn(); return true; }
     if (k === '-') { this.zoomOut(); return true; }
     if (k === '0') { this.resetZoom(); return true; }
@@ -1302,7 +1305,7 @@ export class CanvasEngine {
 
     // Ctrl+R, Ctrl+S or Ctrl+0 belong to the browser, they must not change the tool or the zoom.
     const hasModifier = e.ctrlKey || e.metaKey || e.altKey;
-    if (!hasModifier && this.handleZoomShortcuts(k)) return;
+    if (!hasModifier && this.handleZoomShortcuts(e, k)) return;
     // Somebody who may only look can use the zoom and the minimap, but not edit with the keys.
     if (isViewer() && k !== 'n') return;
     if (!hasModifier && this.handleToolShortcuts(k)) return;
@@ -2115,8 +2118,27 @@ export class CanvasEngine {
 
   // ── End Grouping ──────────────────────────────────────────────────────────
 
-  zoomIn(): void { this.canvas?.setZoom(Math.min(this.canvas.getZoom() * 1.2, 10)); }
-  zoomOut(): void { this.canvas?.setZoom(Math.max(this.canvas.getZoom() / 1.2, 0.1)); }
+  zoomIn(): void { this.zoomBy(1.2); }
+  zoomOut(): void { this.zoomBy(1 / 1.2); }
+
+  /** Zooms around the middle of the canvas, so that what somebody looks at stays in view. */
+  private zoomBy(factor: number): void {
+    if (!this.canvas) return;
+    const middle = new Point(this.canvas.getWidth() / 2, this.canvas.getHeight() / 2);
+    this.canvas.zoomToPoint(middle, clampZoom(this.canvas.getZoom() * factor));
+    this.canvas.requestRenderAll();
+  }
+
+  /** Shows the whole drawing. An empty canvas goes back to 100 %. */
+  zoomToFit(): void {
+    if (!this.canvas) return;
+    const content = this.getMinimapData()?.worldBounds;
+    if (!content) { this.resetZoom(); return; }
+    const size = { width: this.canvas.getWidth(), height: this.canvas.getHeight() };
+    this.canvas.setViewportTransform(viewportThatShows(content, size));
+    this.canvas.requestRenderAll();
+  }
+
   resetZoom(): void {
     if (!this.canvas) return;
     this.canvas.setZoom(1);

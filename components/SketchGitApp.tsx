@@ -28,6 +28,7 @@ import { TimelineErrorBoundary } from "./errors/TimelineErrorBoundary";
 import { ModalErrorBoundary } from "./errors/ModalErrorBoundary";
 import { AppTopbar } from "./sketchgit/AppTopbar";
 import { LeftToolbar } from "./sketchgit/LeftToolbar";
+import { ViewControls } from "./sketchgit/ViewControls";
 import { PropertiesPanel } from "./sketchgit/PropertiesPanel";
 import { ContextMenu } from "./sketchgit/ContextMenu";
 import { ShareModal } from "./sketchgit/ShareModal";
@@ -233,6 +234,8 @@ export default function SketchGitApp() {
                 aria-haspopup="dialog"
               >{t("modal.commit.confirm")}</button>
             </div>
+
+            <ViewControls call={call} />
 
             {/* Properties panel – shown when a drawing tool is active or a shape is selected */}
             <PropertiesPanel call={call} />
