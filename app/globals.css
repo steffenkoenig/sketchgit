@@ -245,6 +245,21 @@ canvas{position:absolute;top:0;left:0}
 .branch-item .bname{flex:1;font-size:12px}
 .branch-item .bsha{font-size:10px;color:var(--tx3)}
 
+/* ===== COMPARE MODAL ===== */
+.modal.compare{max-width:980px;max-height:92vh;overflow-y:auto}
+.compare-message{font-size:12px;color:var(--tx2);overflow-wrap:anywhere;margin-bottom:12px}
+.compare-modes{display:flex;flex-wrap:wrap;gap:8px}
+.compare-modes [aria-pressed=true]{border-color:var(--a1);background:var(--s4)}
+.compare-legend{display:flex;flex-wrap:wrap;gap:6px 18px;margin-top:12px;font-size:12px;color:var(--tx)}
+.compare-legend li{display:flex;align-items:center;gap:7px}
+/* Colours and lines as in comparisonPictures.ts */
+.compare-mark{width:18px;height:13px;border:2px solid #16a34a}
+.compare-mark.changed{border:2px dashed #d97706}
+.compare-mark.removed{border:2px dotted #e11d48}
+.compare-pictures{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+.compare-pictures figcaption{font-size:11px;color:var(--tx2);margin-bottom:5px}
+.compare-pictures img{display:block;width:100%;height:auto;border:1px solid var(--bdr);border-radius:8px}
+
 /* ===== MERGE CONFLICT MODAL ===== */
 #conflictModal .modal{max-width:620px}
 .conflict-header{background:var(--s3);border:1px solid var(--a4);border-radius:10px;padding:10px 14px;margin-bottom:14px;font-size:11px;color:var(--a4);display:flex;align-items:center;gap:8px}
@@ -333,6 +348,7 @@ canvas{position:absolute;top:0;left:0}
 @media (max-width: 768px) {
   /* Above the "uncommitted changes" hint, which takes the whole width here. */
   #viewbar{bottom:66px}
+  .compare-pictures{grid-template-columns:1fr}
   :root {
     --tbw: 48px;   /* shrink left toolbar to reclaim canvas space */
     --tlh: 160px;  /* reduce timeline panel height */

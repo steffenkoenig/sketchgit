@@ -211,7 +211,27 @@
     "message": "Diese Website verwendet ausschlie\u00dflich technisch notwendige Cookies. Eine Einwilligung ist nicht erforderlich.",
     "dismiss": "Verstanden"
   },
+  "compare": {
+    "title": "Was sich geändert hat",
+    "mode": "Vergleichen mit",
+    "withPrevious": "Mit der Version davor",
+    "withCurrent": "Mit der Zeichenfläche jetzt",
+    "before": "Vorher",
+    "after": "Nachher",
+    "commit": "In diesem Commit",
+    "now": "Jetzt auf der Zeichenfläche",
+    "added": "{count, plural, one {# neues Objekt} other {# neue Objekte}}",
+    "changed": "{count, plural, one {# geändertes Objekt} other {# geänderte Objekte}}",
+    "removed": "{count, plural, one {# entferntes Objekt} other {# entfernte Objekte}}",
+    "background": "Anderer Hintergrund",
+    "order": "Andere Reihenfolge der Ebenen",
+    "same": "Es gibt keinen Unterschied.",
+    "loading": "Wird verglichen…",
+    "failed": "Die beiden Versionen konnten nicht verglichen werden.",
+    "close": "Schließen"
+  },
   "commitPopup": {
+    "compare": "± Was hat sich geändert?",
     "headBadge": "\u25c9 HEAD",
     "view": "\u2935 Diesen Commit ansehen",
     "newBranch": "\u2387 Neuer Branch von hier",

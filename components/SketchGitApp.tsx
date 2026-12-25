@@ -28,6 +28,7 @@ import { TimelineErrorBoundary } from "./errors/TimelineErrorBoundary";
 import { ModalErrorBoundary } from "./errors/ModalErrorBoundary";
 import { AppTopbar } from "./sketchgit/AppTopbar";
 import { LeftToolbar } from "./sketchgit/LeftToolbar";
+import { CompareModal } from "./sketchgit/CompareModal";
 import { ViewControls } from "./sketchgit/ViewControls";
 import { PropertiesPanel } from "./sketchgit/PropertiesPanel";
 import { ContextMenu } from "./sketchgit/ContextMenu";
@@ -79,6 +80,10 @@ export default function SketchGitApp() {
   // ── Shape library modal state (P095) ──────────────────────────────────────
   const [shapeLibraryOpen, setShapeLibraryOpen] = useState(false);
   const [shapeLibraryPendingSave, setShapeLibraryPendingSave] = useState<{ objects: object[] } | null>(null);
+
+  // Stable, because the dialogs get the focus again whenever these change.
+  const closeRoomSettings = useCallback(() => setRoomSettingsOpen(false), []);
+  const closeShapeLibrary = useCallback(() => setShapeLibraryOpen(false), []);
 
   // Listen for the canvas-side custom event that requests the share modal to open.
   useEffect(() => {
@@ -325,6 +330,7 @@ export default function SketchGitApp() {
         <div className="cp-meta" id="cp-meta" aria-label="Branch and timestamp"></div>
         <div className="cp-actions">
           <button className="cp-btn accent" onClick={() => call("cpCheckout")} aria-label="View this commit (detached HEAD)">{t("commitPopup.view")}</button>
+          <button className="cp-btn" onClick={() => call("cpCompare")}>{t("commitPopup.compare")}</button>
           <button className="cp-btn green" onClick={() => call("cpBranchFrom")} aria-label="Create a new branch from this commit">{t("commitPopup.newBranch")}</button>
           <button className="cp-btn" onClick={() => call("cpShareCommit")} aria-label="Share this commit via a link">{t("commitPopup.share")}</button>
           <div className="cp-divider" role="separator"></div>
@@ -390,16 +396,18 @@ export default function SketchGitApp() {
 
       <RoomSettingsModal
         isOpen={roomSettingsOpen}
-        onClose={() => setRoomSettingsOpen(false)}
+        onClose={closeRoomSettings}
         roomId={roomSettingsRoomId}
       />
 
       <ShapeLibraryModal
         isOpen={shapeLibraryOpen}
-        onClose={() => setShapeLibraryOpen(false)}
+        onClose={closeShapeLibrary}
         pendingSave={shapeLibraryPendingSave}
         call={call}
       />
+
+      <CompareModal />
 
       <MinimapPanel call={call} getMinimapData={getMinimapData} />
 

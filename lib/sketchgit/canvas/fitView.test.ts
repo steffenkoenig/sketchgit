@@ -44,3 +44,9 @@ describe('viewportThatShows', () => {
 it('clampZoom keeps the zoom between 10 % and 1000 %', () => {
   expect([0.01, 0.5, 50].map(clampZoom)).toEqual([0.1, 0.5, 10]);
 });
+
+it('shows even a huge drawing as a whole when the picture is only looked at', () => {
+  const huge = { left: 0, top: 0, width: 100_000, height: 100 };
+  expect(viewportThatShows(huge, { width: 1000, height: 1000 })[0]).toBe(0.1);
+  expect(viewportThatShows(huge, { width: 1000, height: 1000 }, 0)[0]).toBeCloseTo(0.0084, 4);
+});

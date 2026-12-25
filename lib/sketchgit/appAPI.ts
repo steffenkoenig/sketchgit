@@ -82,6 +82,7 @@ function getCoordAPI(
     togglePresenting: () => collaboration.togglePresenting(),
     closeCommitPopup: () => commit.closeCommitPopup(),
     cpCheckout: () => commit.cpCheckout(),
+    cpCompare: () => commit.cpCompare(),
     cpBranchFrom: () => commit.cpBranchFrom(),
     cpRollback: () => commit.cpRollback(),
     cpShareCommit: () => commit.cpShareCommit(),

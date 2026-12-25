@@ -17,10 +17,11 @@ export function clampZoom(zoom: number): number {
 /**
  * Viewport that shows the whole of `content` in the middle of a canvas of size `canvas`.
  * Small drawings are centred at 100 %, they are not enlarged.
+ * @param minZoom 0 for a picture nobody has to work in: it shows even the largest drawing as a whole
  */
-export function viewportThatShows(content: Rect, canvas: Size): Viewport {
+export function viewportThatShows(content: Rect, canvas: Size, minZoom = MIN_ZOOM): Viewport {
   const inner = (length: number) => length - 2 * Math.min(MARGIN, length * MAX_MARGIN_SHARE);
-  const zoom = clampZoom(Math.min(
+  const zoom = Math.max(minZoom, Math.min(
     inner(canvas.width) / Math.max(content.width, 1),
     inner(canvas.height) / Math.max(content.height, 1),
     1,
