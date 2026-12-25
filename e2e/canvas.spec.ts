@@ -12,7 +12,11 @@ test.describe('Canvas – draw and commit', () => {
     // Select the pen tool. Match by id, not an aria-label substring — /pen/i
     // also matches "Open merge branch dialog" ("O-pen" contains "pen").
     const penBtn = page.locator('#tpen');
-    await penBtn.click();
+    // The page shows its buttons before the app reacts to them, so try until the tool is selected.
+    await expect(async () => {
+      await penBtn.click();
+      await expect(penBtn).toHaveAttribute('aria-pressed', 'true', { timeout: 500 });
+    }).toPass();
 
     // Draw a stroke on the canvas
     const canvas = page.locator('canvas').first();
@@ -24,18 +28,13 @@ test.describe('Canvas – draw and commit', () => {
       await page.mouse.up();
     }
 
-    // Open the commit modal
-    const commitBtn = page.getByRole('button', { name: /commit/i }).first();
-    await commitBtn.click();
+    // Commit it
+    await page.locator('#commitBtn').click();
+    await page.locator('#commitMsg').fill('E2E first stroke');
+    await page.getByRole('button', { name: 'Save a new commit with the' }).click();
 
-    // Fill in the commit message
-    const msgInput = page.getByRole('textbox').first();
-    await msgInput.fill('E2E first stroke');
-
-    // Submit the commit
-    const saveBtn = page.getByRole('button', { name: /save|commit/i }).last();
-    await saveBtn.click();
-
+    // Exact, so that it is the timeline and not the notification
+    await expect(page.getByText('E2E first stroke', { exact: true })).toBeVisible();
     // Wait a moment for the commit to be processed
     await page.waitForTimeout(1_000);
     // Verify the toolbar is still visible (app did not crash)

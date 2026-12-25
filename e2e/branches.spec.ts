@@ -27,6 +27,6 @@ test.describe('Branch operations', () => {
   test('app loads and shows toolbar', async ({ page }) => {
     await page.goto('/');
     // Verify the toolbar is rendered (at least the pen tool button)
-    await expect(page.getByRole('button', { name: /pen/i })).toBeVisible({ timeout: 10_000 });
+    await expect(page.locator('#tpen')).toBeVisible({ timeout: 10_000 });
   });
 });
