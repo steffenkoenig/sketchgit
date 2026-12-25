@@ -25,6 +25,8 @@ async function ensureMermaidInit(theme: 'dark' | 'default'): Promise<void> {
     look: 'classic',
     flowchart: { minNodeWidth: 0, wrappingWidth: 200 },
     state: { minNodeWidth: 0, wrappingWidth: 200 },
+    // Labels as SVG text. The server, which renders the PNG and PDF exports, cannot draw HTML inside an SVG.
+    htmlLabels: false,
     fontFamily: 'Fira Code, monospace',
     securityLevel: 'strict',
   });
@@ -73,6 +75,12 @@ export function _fixSvgDimensions(svgString: string): string {
   svg.setAttribute('height', String(Math.ceil(vbHeight)));
   // Remove the max-width style injected by mermaid when useMaxWidth is true
   svg.removeAttribute('style');
+
+  // The words of a label are separate elements that begin with a space. The server's renderer drops
+  // such a space, and all words would run together in an export.
+  for (const text of doc.querySelectorAll('text')) {
+    text.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+  }
 
   return new XMLSerializer().serializeToString(doc);
 }

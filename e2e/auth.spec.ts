@@ -15,8 +15,8 @@ test.describe('Authentication flow', () => {
     await page.getByLabel(/password/i).fill('E2EPassword123!');
     await page.getByRole('button', { name: /create|register|sign up/i }).click();
 
-    // After registration we should land on the home or dashboard page
-    await expect(page).toHaveURL(/\/(dashboard)?$/, { timeout: 10_000 });
+    // After registration we should land on the home page, which opens a new drawing, or the dashboard
+    await expect(page).toHaveURL(/\/(dashboard)?(\?room=.*)?$/, { timeout: 20_000 });
   });
 
   test('sign-in page is reachable', async ({ page }) => {

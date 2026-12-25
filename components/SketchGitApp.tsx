@@ -48,6 +48,8 @@ import type { SketchGitAppApi } from "./sketchgit/types";
 
 export default function SketchGitApp() {
   const appRef = useRef<SketchGitAppApi | null>(null);
+  const earlyCalls = useRef<[keyof SketchGitAppApi, unknown[]][]>([]);
+  const [isReady, setIsReady] = useState(false);
   const { data: session, status } = useSession();
   // P050 – access the pre-loaded translation catalogue
   const t = useTranslations();
@@ -133,6 +135,19 @@ export default function SketchGitApp() {
     return () => document.removeEventListener('sketchgit:openShapeLibraryModal', handleOpenShapeLibraryModal);
   }, []);
 
+  // P021: Stabilize the dispatcher so child components receive a stable reference.
+  // appRef is stable (useRef), so the empty dependency array is correct.
+  const call = useCallback((method: keyof SketchGitAppApi, ...args: unknown[]) => {
+    const app = appRef.current;
+    if (!app) {
+      // The buttons are visible before the canvas engine is loaded. Do what was clicked afterwards.
+      earlyCalls.current.push([method, args]);
+      return;
+    }
+    if (typeof app[method] !== "function") return;
+    (app[method] as (...a: unknown[]) => void)(...args);
+  }, []);
+
   // P020: Return a cleanup function so the engine is destroyed on unmount,
   //       preventing duplicate WebSocket connections and stacked event listeners
   //       in React Strict Mode and during component re-mounts.
@@ -147,6 +162,8 @@ export default function SketchGitApp() {
       if (cancelled) return;
       app = createSketchGitApp();
       appRef.current = app;
+      setIsReady(true);
+      for (const [method, args] of earlyCalls.current.splice(0)) call(method, ...args);
     });
 
     return () => {
@@ -154,15 +171,7 @@ export default function SketchGitApp() {
       app?.destroy();
       appRef.current = null;
     };
-  }, []);
-
-  // P021: Stabilize the dispatcher so child components receive a stable reference.
-  // appRef is stable (useRef), so the empty dependency array is correct.
-  const call = useCallback((method: keyof SketchGitAppApi, ...args: unknown[]) => {
-    const app = appRef.current;
-    if (!app || typeof app[method] !== "function") return;
-    (app[method] as (...a: unknown[]) => void)(...args);
-  }, []);
+  }, [call]);
 
   // Stable getter for the live canvas JSON — used by ExportDropdown to POST
   // the canvas state directly and bypass the DB-based GET export endpoint.
@@ -204,7 +213,7 @@ export default function SketchGitApp() {
           <LeftToolbar call={call} />
 
           {/* P025: main landmark wraps the primary drawing area */}
-          <main id="canvas-wrap" aria-label="Drawing canvas area">
+          <main id="canvas-wrap" aria-label="Drawing canvas area" aria-busy={!isReady}>
             <CanvasErrorBoundary>
               <canvas
                 id="c"

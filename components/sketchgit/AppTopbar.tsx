@@ -202,6 +202,9 @@ async function performExportFetch(
       showToast(t("errors.EXPORT_FAILED"), true);
       return null;
     }
+    // Loaded on demand like the diagram renderer it uses.
+    const { withDrawableDiagrams } = await import("@/lib/sketchgit/canvas/exportDiagrams");
+    canvasJson = await withDrawableDiagrams(canvasJson, theme === "light");
     return await fetch(base, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

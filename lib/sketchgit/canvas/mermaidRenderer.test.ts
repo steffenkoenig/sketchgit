@@ -53,6 +53,13 @@ describe('_fixSvgDimensions', () => {
     expect(parseInt(svg.getAttribute('height') ?? '0', 10)).toBe(74);
   });
 
+  it('keeps the spaces between the words of a label for the export', () => {
+    const label = '<text><tspan>Start</tspan><tspan> here</tspan></text>';
+    const input = makeMermaidSvg('0 0 100 50').replace('<g></g>', label);
+    const result = _fixSvgDimensions(input);
+    expect(result).toContain('<text xml:space="preserve"><tspan>Start</tspan><tspan> here</tspan></text>');
+  });
+
   it('returns the original string unchanged when viewBox is absent', () => {
     const input = '<svg xmlns="http://www.w3.org/2000/svg" width="100%" style="max-width:200px"><g></g></svg>';
     const result = _fixSvgDimensions(input);

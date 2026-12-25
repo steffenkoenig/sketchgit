@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Object Grouping & Alignment', () => {
   test.beforeEach(async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
 
     const onboardingBtn = page.locator('button:has-text("Get Started")');
     if (await onboardingBtn.isVisible({ timeout: 2000 }).catch(() => false)) {
@@ -12,27 +13,27 @@ test.describe('Object Grouping & Alignment', () => {
 
   test('can group, align, and ungroup objects', async ({ page }) => {
     // 1. Draw a rectangle
-    await page.click('button[title="Rectangle (R)"]');
-    const canvas = page.locator('canvas').first();
+    await page.click('#trect');
+    const canvas = page.locator('canvas.upper-canvas');
     await canvas.dragTo(canvas, {
       sourcePosition: { x: 100, y: 100 },
       targetPosition: { x: 200, y: 200 },
     });
 
     // 2. Draw a circle
-    await page.click('button[title="Ellipse (E)"]');
+    await page.click('#tellipse');
     await canvas.dragTo(canvas, {
-      sourcePosition: { x: 300, y: 300 },
-      targetPosition: { x: 400, y: 400 },
+      sourcePosition: { x: 300, y: 200 },
+      targetPosition: { x: 400, y: 300 },
     });
 
     // 3. Switch to select tool
-    await page.click('button[title="Select (V)"]');
+    await page.click('#tselect');
 
     // 4. Box select both
     await canvas.dragTo(canvas, {
       sourcePosition: { x: 50, y: 50 },
-      targetPosition: { x: 450, y: 450 },
+      targetPosition: { x: 450, y: 350 },
     });
 
     // Buttons use title/aria-label only (SVG icons, no visible text)

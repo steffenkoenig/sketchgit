@@ -1,4 +1,5 @@
 import { test, expect, type Browser, type Page } from '@playwright/test';
+import { openApp } from './openApp';
 
 /** Hosts such as Vercel provide no WebSocket. Saving and sharing commits has to work there too. */
 async function openWithoutWebSocket(browser: Browser, path: string): Promise<Page> {
@@ -10,7 +11,7 @@ async function openWithoutWebSocket(browser: Browser, path: string): Promise<Pag
     });
   });
   const page = await context.newPage();
-  await page.goto(path);
+  await openApp(page, path);
   await expect(page.locator('#peerStatus')).toContainText('Commits are saved', { timeout: 20_000 });
   return page;
 }

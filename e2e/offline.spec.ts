@@ -19,11 +19,12 @@
  * connection and passes deterministically.
  */
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Offline mode badge (P092)', () => {
   test('badge is not shown while online with nothing queued', async ({ page }) => {
     const roomId = `e2e-offline-badge-${Date.now()}`;
-    await page.goto(`/?room=${roomId}`);
+    await openApp(page, `/?room=${roomId}`);
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(1_000);
     await expect(page.locator('#offlineBadge')).toHaveCount(0);
@@ -31,7 +32,7 @@ test.describe('Offline mode badge (P092)', () => {
 
   test('badge appears with an accessible offline announcement when the network drops, and clears on reconnect', async ({ page, context }) => {
     const roomId = `e2e-offline-badge-${Date.now()}`;
-    await page.goto(`/?room=${roomId}`);
+    await openApp(page, `/?room=${roomId}`);
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
     await page.waitForTimeout(1_000);
 

@@ -2,10 +2,11 @@
  * P038 – E2E test: Anonymous user draws on the canvas and creates a commit.
  */
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Canvas – draw and commit', () => {
   test('anonymous user can draw and create a commit', async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
     // Wait for the app to be ready (canvas visible)
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
 
@@ -24,18 +25,13 @@ test.describe('Canvas – draw and commit', () => {
       await page.mouse.up();
     }
 
-    // Open the commit modal
-    const commitBtn = page.getByRole('button', { name: /commit/i }).first();
-    await commitBtn.click();
+    // Commit it
+    await page.locator('#commitBtn').click();
+    await page.locator('#commitMsg').fill('E2E first stroke');
+    await page.getByRole('button', { name: 'Save a new commit with the' }).click();
 
-    // Fill in the commit message
-    const msgInput = page.getByRole('textbox').first();
-    await msgInput.fill('E2E first stroke');
-
-    // Submit the commit
-    const saveBtn = page.getByRole('button', { name: /save|commit/i }).last();
-    await saveBtn.click();
-
+    // Exact, so that it is the timeline and not the notification
+    await expect(page.getByText('E2E first stroke', { exact: true })).toBeVisible();
     // Wait a moment for the commit to be processed
     await page.waitForTimeout(1_000);
     // Verify the toolbar is still visible (app did not crash)

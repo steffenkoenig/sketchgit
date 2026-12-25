@@ -2,10 +2,11 @@
  * P096 – E2E test: canvas minimap / radar view.
  */
 import { test, expect } from '@playwright/test';
+import { openApp } from './openApp';
 
 test.describe('Minimap – navigation overview', () => {
   test('shows content once something is drawn, and clicking it pans the main canvas', async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
 
     // Draw a rectangle so the minimap has content to show.
@@ -52,7 +53,7 @@ test.describe('Minimap – navigation overview', () => {
   });
 
   test('the "n" keyboard shortcut and the hide button both toggle minimap visibility', async ({ page }) => {
-    await page.goto('/');
+    await openApp(page);
     await expect(page.locator('canvas').first()).toBeVisible({ timeout: 10_000 });
 
     const minimap = page.getByTestId('minimap-surface');
