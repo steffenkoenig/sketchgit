@@ -18,7 +18,7 @@ vi.mock('@/lib/server/shareLinkTokens', async (importOriginal) => {
   return {
     ...mod,
     verifyShareLinkSignature: vi.fn().mockReturnValue(true),
-    signScopeCookie: vi.fn().mockReturnValue('fakecookie'),
+    addShareLink: vi.fn().mockReturnValue('fakecookie'),
   };
 });
 
@@ -138,13 +138,22 @@ describe('GET /api/share/[token] (P091)', () => {
     expect(location).toContain(`/?room=${ROOM_ID}`);
   });
 
-  it('sets sketchgit_share_scope cookie on success', async () => {
+  it('sets sketchgit_share_links cookie on success', async () => {
     mockGetShareLinkByToken.mockResolvedValue(makeRoomLink());
     mockConsumeShareLink.mockResolvedValue(true);
     mockAuth.mockResolvedValue(null);
     const res = await GET(makeRequest(TOKEN), { params });
     const cookie = res.headers.get('set-cookie') ?? '';
-    expect(cookie).toContain('sketchgit_share_scope=');
+    expect(cookie).toContain('sketchgit_share_links=');
+  });
+
+  it('opens a private room for viewing without an account', async () => {
+    mockAuth.mockResolvedValue(null);
+    mockGetShareLinkByToken.mockResolvedValue(makeRoomLink({ permission: 'VIEW', room: { isPublic: false } }));
+    mockConsumeShareLink.mockResolvedValue(true);
+    const res = await GET(makeRequest(TOKEN), { params: Promise.resolve({ token: TOKEN }) });
+    expect(res.headers.get('location')).toContain(`/?room=${ROOM_ID}`);
+    expect(res.headers.get('set-cookie')).toContain('sketchgit_share_links=');
   });
 
   it('redirects to commit URL for COMMIT-scoped link', async () => {

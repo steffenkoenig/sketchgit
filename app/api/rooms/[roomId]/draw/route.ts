@@ -15,12 +15,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
 import { WsDrawSchema, WsDrawDeltaSchema } from "@/lib/api/wsSchemas";
-import { checkRoomAccess } from "@/lib/db/roomRepository";
-import { auth } from "@/lib/auth";
-import { getAuthSession } from "@/lib/authTypes";
-import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "@/lib/server/roomPasswordCookie";
+import { accessRoom, broadcastFrom } from "@/lib/server/requestAccess";
 
 export const DrawRequestSchema = z.discriminatedUnion("type", [
   WsDrawSchema.extend({ clientId: z.string().min(1).max(64) }),
@@ -31,7 +27,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
-  const { roomId } = await params;
+  const { roomId: roomIdOrSlug } = await params;
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {
@@ -43,23 +39,11 @@ export async function POST(
 
   const { clientId, ...event } = v.data;
 
-  // Verify room access (anonymous allowed in public rooms)
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  const hasPasswordUnlock = hasValidRoomUnlock(req.cookies.get(ROOM_UNLOCK_COOKIE_NAME)?.value, roomId);
-  const access = await checkRoomAccess(roomId, authSession?.user.id ?? null, hasPasswordUnlock);
-  if (!access.allowed) {
-    if (access.reason === "PASSWORD_REQUIRED") {
-      return apiError(ApiErrorCode.ROOM_PASSWORD_REQUIRED, "This room requires a password", 401);
-    }
-    return apiError(ApiErrorCode.FORBIDDEN, "Access denied", 403);
-  }
-  if (access.role === "VIEWER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Read-only access", 403);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "write", mayBeNew: true });
+  if (access.refusal) return access.refusal;
 
   // Broadcast the draw event to other room members, excluding the sender.
-  broadcastToRoom(roomId, { ...event, type: event.type as "draw" | "draw-delta", senderId: clientId }, clientId);
+  broadcastFrom(access, { ...event, type: event.type as "draw" | "draw-delta", senderId: clientId }, clientId);
 
   return new NextResponse(null, { status: 204 });
 }

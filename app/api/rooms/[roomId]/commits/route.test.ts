@@ -90,10 +90,14 @@ const fakeApiCommit = (sha: string) => ({
 });
 
 describe('GET /api/rooms/[roomId]/commits', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(async () => {
+    vi.clearAllMocks();
+    const actual = await vi.importActual<typeof import('@/lib/db/roomRepository')>('@/lib/db/roomRepository');
+    mockCheckRoomAccess.mockImplementation(actual.checkRoomAccess);
+  });
 
   it('returns 404 when room does not exist', async () => {
-    mockRoomFindUnique.mockResolvedValue(null);
+    vi.mocked(resolveRoomId).mockResolvedValueOnce(null);
     const res = await GET(makeRequest('no-room'), { params: Promise.resolve({ roomId: 'no-room' }) });
     expect(res.status).toBe(404);
     const body = await res.json() as { code: string };
@@ -215,15 +219,6 @@ describe('GET /api/rooms/[roomId]/commits', () => {
   });
 
   // ── P070: Cache-Control headers ──────────────────────────────────────────────
-
-  it('returns immutable Cache-Control when cursor (SHA) is provided', async () => {
-    mockRoomFindUnique.mockResolvedValue(makeRoom({ id: 'room-1', isPublic: true }));
-    mockCommitFindMany.mockResolvedValue([]);
-    const res = await GET(makeRequest('room-1', { cursor: 'abc123' }), { params: Promise.resolve({ roomId: 'room-1' }) });
-    expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toContain('immutable');
-    expect(res.headers.get('etag')).toBe('"abc123"');
-  });
 
   it('returns no-store Cache-Control when no cursor is provided (first page)', async () => {
     mockRoomFindUnique.mockResolvedValue(makeRoom({ id: 'room-1', isPublic: true }));
@@ -408,7 +403,7 @@ describe('POST /api/rooms/[roomId]/commits', () => {
   });
 
   it('returns 403 when access is denied', async () => {
-    mockCheckRoomAccess.mockResolvedValue({ allowed: false, reason: 'PRIVATE_ROOM' });
+    mockCheckRoomAccess.mockResolvedValue({ allowed: false, reason: 'NOT_A_MEMBER' });
     const res = await POST(makePostRequest('room_1', VALID_BODY), { params });
     expect(res.status).toBe(403);
   });

@@ -11,9 +11,12 @@ import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { mutableHeaders } from "@/lib/api/cacheHeaders";
 import { addComment, listComments } from "@/lib/db/commentRepository";
 import { ensureRoom } from "@/lib/db/roomRepository";
-import { accessToComments } from "@/lib/server/commentAccess";
 import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
 import { MAX_COMMENT_LENGTH } from "@/lib/sketchgit/comments";
+import { accessRoom } from "@/lib/server/requestAccess";
+
+/** Comments belong to a place in the room, not to a branch. */
+const COMMENTS = { isWholeRoom: true, mayBeNew: true };
 
 type Params = { params: Promise<{ roomId: string }> };
 
@@ -29,7 +32,7 @@ export const CommentRequestSchema = z.object({
 });
 
 export async function GET(req: NextRequest, { params }: Params) {
-  const access = await accessToComments(req, (await params).roomId, false);
+  const access = await accessRoom(req, (await params).roomId, { needs: "read", ...COMMENTS });
   if (access.refusal) return access.refusal;
   return NextResponse.json({ comments: await listComments(access.roomId) }, { headers: mutableHeaders() });
 }
@@ -40,7 +43,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const v = validate(CommentRequestSchema, body);
   if (!v.success) return v.response;
 
-  const access = await accessToComments(req, (await params).roomId, true);
+  const access = await accessRoom(req, (await params).roomId, { needs: "write", ...COMMENTS });
   if (access.refusal) return access.refusal;
   const { roomId, userId } = access;
 

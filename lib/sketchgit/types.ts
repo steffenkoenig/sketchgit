@@ -179,7 +179,9 @@ export type WsMessageType =
   // P091 – room member role changed
   | "role-update"
   // Somebody wrote, resolved or deleted a comment
-  | "comments-changed";
+  | "comments-changed"
+  /** Between server instances: check again who may be in the room. Never sent to clients. */
+  | "access-changed";
 
 export interface WsMessage {
   type: WsMessageType;

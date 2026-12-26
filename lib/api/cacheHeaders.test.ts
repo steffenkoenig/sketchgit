@@ -1,16 +1,14 @@
 import { describe, it, expect } from "vitest";
-import { immutableHeaders, mutableHeaders, shortLivedHeaders } from "./cacheHeaders";
+import { revalidatedHeaders, mutableHeaders, shortLivedHeaders } from "./cacheHeaders";
 
-describe("immutableHeaders (P070)", () => {
-  it("returns public immutable Cache-Control for one year", () => {
-    const headers = immutableHeaders("abc123");
-    expect(headers["Cache-Control"]).toBe(
-      "public, immutable, max-age=31536000"
-    );
+describe("revalidatedHeaders (P070)", () => {
+  it("lets only the browser keep the content, and check it on each use", () => {
+    const headers = revalidatedHeaders("abc123");
+    expect(headers["Cache-Control"]).toBe("private, no-cache");
   });
 
   it("includes an ETag wrapping the sha in double quotes", () => {
-    const headers = immutableHeaders("abc123");
+    const headers = revalidatedHeaders("abc123");
     expect(headers.ETag).toBe('"abc123"');
   });
 });

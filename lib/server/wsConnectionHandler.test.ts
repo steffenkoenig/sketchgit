@@ -1,22 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { createWsConnectionHandler, handleWsMessage, type ConnectionHandlerDeps, type ClientState } from './wsConnectionHandler.js';
+import { createWsConnectionHandler, handleWsMessage, recheckExpired, recheckRoom, type ConnectionHandlerDeps, type ClientState } from './wsConnectionHandler.js';
 import type { WsMessage } from '../sketchgit/types.js';
 import * as roomRepo from '../db/roomRepository.js';
 
 vi.mock('../db/roomRepository.js', () => ({
   checkRoomAccess: vi.fn(),
-  addRoomMember: vi.fn(),
+  loadRoomSnapshot: vi.fn(),
+  findShareLinkForRoom: vi.fn(),
   resolveRoomId: vi.fn((id) => Promise.resolve(id)),
   appendRoomEvent: vi.fn().mockResolvedValue(undefined),
 }));
 
 vi.mock('./cookieHelpers.js', () => ({
   parseCookies: vi.fn().mockReturnValue({}),
-}));
-
-vi.mock('./shareLinkTokens.js', () => ({
-  verifyScopeCookie: vi.fn(),
-  mapPermissionToRole: vi.fn(),
 }));
 
 function createMockDeps(): ConnectionHandlerDeps {
@@ -120,6 +116,57 @@ describe('wsConnectionHandler', () => {
         role: 'EDITOR'
       }));
       expect(deps.schedulePushPresence).toHaveBeenCalledWith('test-room');
+    });
+  });
+
+  describe('checking access again', () => {
+    const member = (fields: object = {}) =>
+      ({ close: vi.fn(), userId: 'u', role: 'EDITOR', linkId: null, accessExpiresAt: null, ...fields }) as unknown as ClientState;
+    const roomWith = (...clients: ClientState[]) => {
+      const deps = createMockDeps();
+      deps.rooms.set('room', new Map(clients.map((client, index) => [`c${index}`, client])));
+      return deps;
+    };
+
+    it('tells people about a new role and sends those without access away', async () => {
+      const [first, second] = [member(), member()];
+      const deps = roomWith(first, second);
+      vi.mocked(roomRepo.checkRoomAccess)
+        .mockResolvedValueOnce({ allowed: true, role: 'VIEWER' })
+        .mockResolvedValueOnce({ allowed: false, reason: 'NOT_A_MEMBER' });
+      await recheckRoom('room', deps);
+      expect(first.role).toBe('VIEWER');
+      expect(first.close).not.toHaveBeenCalled();
+      expect(deps.sendTo).toHaveBeenCalledWith(first, { type: 'role-update', role: 'VIEWER' });
+      expect(second.close).toHaveBeenCalledWith(1008, 'Access denied');
+    });
+
+    it('lets people connect again when their part of the room changes or access is unknown', async () => {
+      const [guest, other] = [member({ linkId: 'link' }), member()];
+      vi.mocked(roomRepo.checkRoomAccess)
+        .mockResolvedValueOnce({ allowed: true, role: 'EDITOR' })
+        .mockRejectedValueOnce(new Error('database'));
+      await recheckRoom('room', roomWith(guest, other));
+      expect(guest.close).toHaveBeenCalledWith(1012, 'Access changed');
+      expect(other.close).toHaveBeenCalledWith(1013, 'Try again later');
+    });
+
+    it('sends guests away when their link has expired', async () => {
+      const [early, late] = [new Date(Date.now() - 1), new Date(Date.now() + 60_000)].map((accessExpiresAt) => member({ accessExpiresAt }));
+      vi.mocked(roomRepo.checkRoomAccess).mockResolvedValueOnce({ allowed: false, reason: 'PRIVATE_ROOM' });
+      await recheckExpired(roomWith(early, late, member()));
+      expect(early.close).toHaveBeenCalledWith(1008, 'Access denied');
+      expect(roomRepo.checkRoomAccess).toHaveBeenCalledTimes(1);
+    });
+
+    it('asks again when a room is checked while somebody joins', async () => {
+      const deps = createMockDeps();
+      vi.mocked(roomRepo.checkRoomAccess)
+        .mockImplementationOnce(async () => { void recheckRoom('test', deps); return { allowed: true, role: 'EDITOR' }; })
+        .mockResolvedValueOnce({ allowed: false, reason: 'PRIVATE_ROOM' });
+      const ws = { close: vi.fn(), on: vi.fn() } as unknown as ClientState;
+      createWsConnectionHandler(deps)(ws, new URL('ws://localhost?room=test'));
+      await vi.waitFor(() => expect(ws.close).toHaveBeenCalledWith(1008, 'Access denied'));
     });
   });
 

@@ -6,12 +6,10 @@ import {
   generateShareLinkToken,
   signShareLinkToken,
   verifyShareLinkSignature,
-  signScopeCookie,
-  verifyScopeCookie,
-  parseCookies,
+  addShareLink,
+  shareLinkIds,
   mapPermissionToRole,
-  SCOPE_COOKIE_TTL_MS,
-  type ScopeCookiePayload,
+  roleOfGuest,
 } from './shareLinkTokens';
 
 beforeAll(() => {
@@ -84,87 +82,32 @@ describe('verifyShareLinkSignature', () => {
 
 // ─── signScopeCookie / verifyScopeCookie ──────────────────────────────────────
 
-describe('scope cookie', () => {
-  const payload: ScopeCookiePayload = {
-    linkId: 'link_1',
-    roomId: 'room-xyz',
-    scope: 'BRANCH',
-    branches: ['feature/x', 'main'],
-    commitSha: null,
-    permission: 'WRITE',
-    exp: Date.now() + SCOPE_COOKIE_TTL_MS,
-  };
-
-  it('round-trips a valid payload', () => {
-    const value = signScopeCookie(payload);
-    const result = verifyScopeCookie(value);
-    expect(result).not.toBeNull();
-    expect(result?.linkId).toBe(payload.linkId);
-    expect(result?.scope).toBe('BRANCH');
-    expect(result?.branches).toEqual(['feature/x', 'main']);
-    expect(result?.permission).toBe('WRITE');
+describe('share cookie', () => {
+  it('remembers the opened links, the latest first and each once', () => {
+    const cookie = ['one', 'two', 'one'].reduce<string | undefined>(addShareLink, undefined);
+    expect(shareLinkIds(cookie)).toEqual(['one', 'two']);
   });
 
-  it('returns null for a tampered payload', () => {
-    const value = signScopeCookie(payload);
-    const dotIdx = value.lastIndexOf('.');
-    const tampered = 'Z' + value.slice(1, dotIdx) + '.' + value.slice(dotIdx + 1);
-    expect(verifyScopeCookie(tampered)).toBeNull();
+  it('forgets the oldest links when there are many', () => {
+    const cookie = Array.from({ length: 25 }, (_, index) => `link-${index}`).reduce<string | undefined>(addShareLink, undefined);
+    expect(shareLinkIds(cookie)).toHaveLength(20);
+    expect(shareLinkIds(cookie)[0]).toBe('link-24');
   });
 
-  it('returns null for a tampered HMAC', () => {
-    const value = signScopeCookie(payload);
-    const dotIdx = value.lastIndexOf('.');
-    const tampered = value.slice(0, dotIdx + 1) + 'Z'.repeat(64);
-    expect(verifyScopeCookie(tampered)).toBeNull();
-  });
-
-  it('returns null for an expired cookie', () => {
-    const expired = signScopeCookie({ ...payload, exp: Date.now() - 1 });
-    expect(verifyScopeCookie(expired)).toBeNull();
-  });
-
-  it('returns null for malformed cookie value (no dot)', () => {
-    expect(verifyScopeCookie('nodot')).toBeNull();
-  });
-
-  it('returns null for empty string', () => {
-    expect(verifyScopeCookie('')).toBeNull();
+  it('accepts only values it has signed', () => {
+    const [json, signature] = addShareLink(undefined, 'one').split('.');
+    const other = Buffer.from(JSON.stringify(['two'])).toString('base64url');
+    for (const value of [undefined, '', 'x', `${json}.`, `${json}.zz`, `${other}.${signature}`, `${json}.${signature}00`]) {
+      expect(shareLinkIds(value)).toEqual([]);
+    }
   });
 });
 
-// ─── parseCookies ─────────────────────────────────────────────────────────────
-
-describe('parseCookies', () => {
-  it('returns empty map for undefined', () => {
-    expect(parseCookies(undefined).size).toBe(0);
-  });
-
-  it('parses a single cookie', () => {
-    const map = parseCookies('foo=bar');
-    expect(map.get('foo')).toBe('bar');
-  });
-
-  it('parses multiple cookies', () => {
-    const map = parseCookies('a=1; b=2; c=3');
-    expect(map.get('a')).toBe('1');
-    expect(map.get('b')).toBe('2');
-    expect(map.get('c')).toBe('3');
-  });
-
-  it('URL-decodes cookie values', () => {
-    const map = parseCookies('token=hello%20world');
-    expect(map.get('token')).toBe('hello world');
-  });
-
-  it('ignores entries without equals sign', () => {
-    const map = parseCookies('novalue; key=val');
-    expect(map.has('novalue')).toBe(false);
-    expect(map.get('key')).toBe('val');
+describe('roleOfGuest', () => {
+  it('never makes a guest an owner', () => {
+    expect((['ADMIN', 'BRANCH_CREATE', 'WRITE', 'VIEW'] as const).map(roleOfGuest)).toEqual(['EDITOR', 'EDITOR', 'COMMITTER', 'VIEWER']);
   });
 });
-
-// ─── mapPermissionToRole ──────────────────────────────────────────────────────
 
 describe('mapPermissionToRole', () => {
   it('maps ADMIN to OWNER', () => {

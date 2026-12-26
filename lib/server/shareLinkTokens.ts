@@ -1,19 +1,17 @@
 /**
  * lib/server/shareLinkTokens.ts
  *
- * P091 – Cryptographic helpers for granular share-link tokens and scope cookies.
+ * P091 – Cryptographic helpers for granular share-link tokens and the share cookie.
  *
  * Token strategy (mirrors P066 invitationTokens.ts):
  *   • Token stored in DB = 32 random bytes hex-encoded (64 chars), unguessable.
  *   • URL embeds an HMAC-SHA256 over (token:roomId:scope:expiresAt) to allow
  *     cheap server-side tampering detection before the DB lookup.
  *
- * Scope-cookie strategy:
- *   • The `GET /api/share/[token]` handler sets a short-lived HttpOnly cookie
- *     (`sketchgit_share_scope`) encoding the resolved share-link scope metadata.
+ * Share-cookie strategy:
+ *   • `GET /api/share/[token]` adds the id of the link to a signed HttpOnly cookie.
  *   • Cookie format: `<base64url_payload>.<hmac_hex>`
- *   • The WebSocket upgrade handler reads this cookie to apply branch/commit
- *     restrictions without a DB round-trip on every connection.
+ *   • roomAccess.ts looks the links up when somebody has no other access to a room.
  *
  * Note: `node:` import prefix is the established convention in this codebase
  * (see lib/server/invitationTokens.ts) and requires Node.js ≥ 14.18.
@@ -86,105 +84,41 @@ export function verifyShareLinkSignature(
   }
 }
 
-// ─── Scope cookie helpers ─────────────────────────────────────────────────────
+// ─── Share cookie ─────────────────────────────────────────────────────────────
 
-/** Payload stored in the `sketchgit_share_scope` cookie. */
-export interface ScopeCookiePayload {
-  linkId: string;
-  roomId: string;
-  scope: "ROOM" | "BRANCH" | "COMMIT";
-  branches: string[];
-  commitSha: string | null;
-  permission: "ADMIN" | "BRANCH_CREATE" | "WRITE" | "VIEW";
-  /**
-   * Expiry unix-ms. Set to ~15 min from issue to limit the replay window.
-   *
-   * Security note: within the TTL window a stolen cookie could be replayed.
-   * The short TTL (15 min) limits exposure. Full nonce-based single-use
-   * cookie tracking would require a server-side store and is left for a
-   * future hardening pass.
-   */
-  exp: number;
-}
-
-const SCOPE_COOKIE_NAME = "sketchgit_share_scope";
-/** TTL for the scope cookie: 15 minutes (enough to complete a WebSocket upgrade). */
-const SCOPE_COOKIE_TTL_MS = 15 * 60 * 1000;
-
-export { SCOPE_COOKIE_NAME, SCOPE_COOKIE_TTL_MS };
-
-/** Encode and HMAC-sign a scope cookie payload. Returns the cookie value string. */
-export function signScopeCookie(payload: ScopeCookiePayload): string {
-  const json = Buffer.from(JSON.stringify(payload)).toString("base64url");
-  const hmac = createHmac("sha256", getSecret()).update(json).digest("hex");
-  return `${json}.${hmac}`;
-}
-
+const COOKIE_NAME = "sketchgit_share_links";
 /**
- * Parse and verify a scope cookie value.
- * Returns the `ScopeCookiePayload` if valid and not expired, otherwise `null`.
+ * The cookie only says which links the browser has opened. Whether a link still works, and what it
+ * allows, is looked up on every request, so the cookie can outlast a long session.
  */
-export function verifyScopeCookie(value: string): ScopeCookiePayload | null {
-  const dotIdx = value.lastIndexOf(".");
-  if (dotIdx < 1) return null;
-  const json = value.slice(0, dotIdx);
-  const receivedHmac = value.slice(dotIdx + 1);
-  // Constant-time HMAC comparison
-  const expected = createHmac("sha256", getSecret()).update(json).digest("hex");
-  if (expected.length !== receivedHmac.length) return null;
+const COOKIE_MAX_AGE_SECONDS = 365 * 24 * 60 * 60;
+/** Keeps the cookie small. The links opened longest ago are forgotten first. */
+const MAX_LINKS = 20;
+
+export { COOKIE_NAME as SHARE_COOKIE_NAME, COOKIE_MAX_AGE_SECONDS as SHARE_COOKIE_MAX_AGE_SECONDS };
+
+const signCookie = (json: string) => createHmac("sha256", getSecret()).update(`share-links:${json}`).digest();
+
+/** The ids of the share links the browser has opened, the latest first. */
+export function shareLinkIds(cookieValue: string | undefined): string[] {
+  const [json, signature] = (cookieValue ?? "").split(".");
+  if (!json || !signature) return [];
+  const expected = signCookie(json);
+  const received = Buffer.from(signature, "hex");
+  if (received.length !== expected.length || !timingSafeEqual(received, expected)) return [];
   try {
-    if (
-      !timingSafeEqual(
-        Buffer.from(expected, "hex"),
-        Buffer.from(receivedHmac, "hex"),
-      )
-    ) {
-      return null;
-    }
+    const ids = JSON.parse(Buffer.from(json, "base64url").toString("utf8")) as unknown;
+    return Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : [];
   } catch {
-    return null;
+    return [];
   }
-  // Decode and parse JSON
-  let payload: ScopeCookiePayload;
-  try {
-    payload = JSON.parse(
-      Buffer.from(json, "base64url").toString("utf8"),
-    ) as ScopeCookiePayload;
-  } catch {
-    return null;
-  }
-  // Check cookie expiry
-  if (typeof payload.exp !== "number" || Date.now() > payload.exp) return null;
-  return payload;
 }
 
-// ─── Cookie parser ────────────────────────────────────────────────────────────
-
-/**
- * Parse a raw `Cookie` HTTP header string into a key→value map.
- * Used by the WebSocket upgrade handler to read the scope cookie.
- *
- * @param cookieHeader - value of `req.headers['cookie']`
- */
-export function parseCookies(cookieHeader: string | undefined): Map<string, string> {
-  const map = new Map<string, string>();
-  if (!cookieHeader) return map;
-  for (const part of cookieHeader.split(";")) {
-    const eqIdx = part.indexOf("=");
-    if (eqIdx < 1) continue;
-    const name = part.slice(0, eqIdx).trim();
-    const raw = part.slice(eqIdx + 1).trim();
-    let value: string;
-    try {
-      value = decodeURIComponent(raw);
-    } catch {
-      // Malformed percent-encoding — use the raw value rather than crashing
-      // the WS upgrade path.
-      value = raw;
-    }
-    if (name) map.set(name, value);
-  }
-  return map;
+/** The cookie value after opening one more link. */
+export function addShareLink(cookieValue: string | undefined, linkId: string): string {
+  const ids = [linkId, ...shareLinkIds(cookieValue).filter((id) => id !== linkId)].slice(0, MAX_LINKS);
+  const json = Buffer.from(JSON.stringify(ids)).toString("base64url");
+  return `${json}.${signCookie(json).toString("hex")}`;
 }
 
 // ─── Permission → MemberRole mapper ──────────────────────────────────────────
@@ -199,4 +133,9 @@ export function mapPermissionToRole(
     case "WRITE":         return "COMMITTER";
     case "VIEW":          return "VIEWER";
   }
+}
+
+/** What a guest may do in the shared part of a room. Managing the room takes a membership. */
+export function roleOfGuest(permission: "ADMIN" | "BRANCH_CREATE" | "WRITE" | "VIEW"): "EDITOR" | "COMMITTER" | "VIEWER" {
+  return permission === "ADMIN" ? "EDITOR" : (mapPermissionToRole(permission) as "EDITOR" | "COMMITTER" | "VIEWER");
 }

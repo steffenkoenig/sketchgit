@@ -7,8 +7,8 @@
  *  1. Verify the HMAC signature to reject tampered URLs cheaply (no DB hit).
  *  2. Look up the token; check expiry and use count.
  *  3. For ROOM scope with WRITE+ permission + authenticated user: upsert membership.
- *  4. Set a short-lived signed `sketchgit_share_scope` cookie so the WebSocket
- *     upgrade handler can apply branch/commit restrictions without a DB lookup.
+ *  4. Remember the link in a signed cookie; roomAccess.ts reads it when somebody has no other
+ *     access to the room. No account is needed for that.
  *  5. Increment `useCount` and redirect.
  *
  * Redirect targets:
@@ -31,10 +31,10 @@ import {
 } from "@/lib/db/roomRepository";
 import {
   verifyShareLinkSignature,
-  signScopeCookie,
+  addShareLink,
   mapPermissionToRole,
-  SCOPE_COOKIE_NAME,
-  SCOPE_COOKIE_TTL_MS,
+  SHARE_COOKIE_NAME,
+  SHARE_COOKIE_MAX_AGE_SECONDS,
 } from "@/lib/server/shareLinkTokens";
 
 export async function GET(
@@ -94,15 +94,6 @@ export async function GET(
     return NextResponse.redirect(`${baseUrl}/auth/signin?callbackUrl=${callbackUrl}`);
   }
 
-  if (!link.room.isPublic && !authSession) {
-    const rawPath = url.pathname + url.search;
-
-      const safePath = getSafeCallbackUrl(rawPath, baseUrl);
-    const callbackUrl = encodeURIComponent(safePath);
-
-    return NextResponse.redirect(`${baseUrl}/auth/signin?callbackUrl=${callbackUrl}`);
-  }
-
   if (
     authSession &&
     link.scope === "ROOM" &&
@@ -119,19 +110,7 @@ export async function GET(
     return apiError(ApiErrorCode.SHARE_LINK_EXHAUSTED, "Share link has reached its use limit", 410);
   }
 
-  // 5. Set scope cookie so the WebSocket upgrade handler can enforce restrictions
-  const cookieExp = Date.now() + SCOPE_COOKIE_TTL_MS;
-  const cookieValue = signScopeCookie({
-    linkId: link.id,
-    roomId: link.roomId,
-    scope: link.scope,
-    branches: link.branches,
-    commitSha: link.commitSha,
-    permission: link.permission,
-    exp: cookieExp,
-  });
-
-  // 6. Build redirect URL based on scope
+  // 5. Build redirect URL based on scope
 
   let redirectTarget: string;
   if (link.scope === "COMMIT" && link.commitSha) {
@@ -143,12 +122,15 @@ export async function GET(
   }
 
   const response = NextResponse.redirect(redirectTarget);
-  response.cookies.set(SCOPE_COOKIE_NAME, cookieValue, {
-    httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
-    sameSite: "lax",
-    path: "/",
-    maxAge: Math.floor(SCOPE_COOKIE_TTL_MS / 1000),
-  });
+  // Links that make somebody a member have done their work. The others are remembered by the browser.
+  if (!requiresAuth) {
+    response.cookies.set(SHARE_COOKIE_NAME, addShareLink(req.cookies.get(SHARE_COOKIE_NAME)?.value, link.id), {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      path: "/",
+      maxAge: SHARE_COOKIE_MAX_AGE_SECONDS,
+    });
+  }
   return response;
 }

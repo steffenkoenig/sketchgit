@@ -7,7 +7,8 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/authTypes", () => ({ getAuthSession: vi.fn() }));
 vi.mock("@/lib/db/roomRepository", () => ({
-  getRoomPublicFlag: vi.fn(),
+  resolveRoomId: vi.fn(async (id: string) => id),
+  checkRoomAccess: vi.fn(),
   getRoomSubscription: vi.fn(),
   upsertRoomSubscription: vi.fn(),
   deleteRoomSubscription: vi.fn(),
@@ -17,7 +18,8 @@ import { GET, POST, DELETE } from "./route";
 import { auth } from "@/lib/auth";
 import { getAuthSession } from "@/lib/authTypes";
 import {
-  getRoomPublicFlag,
+  resolveRoomId,
+  checkRoomAccess,
   getRoomSubscription,
   upsertRoomSubscription,
   deleteRoomSubscription,
@@ -25,7 +27,7 @@ import {
 
 const mockAuth = auth as ReturnType<typeof vi.fn>;
 const mockGetAuthSession = getAuthSession as ReturnType<typeof vi.fn>;
-const mockGetRoomPublicFlag = getRoomPublicFlag as ReturnType<typeof vi.fn>;
+const mockCheckRoomAccess = checkRoomAccess as ReturnType<typeof vi.fn>;
 const mockGetRoomSubscription = getRoomSubscription as ReturnType<typeof vi.fn>;
 const mockUpsert = upsertRoomSubscription as ReturnType<typeof vi.fn>;
 const mockDelete = deleteRoomSubscription as ReturnType<typeof vi.fn>;
@@ -76,7 +78,7 @@ describe("POST /api/rooms/[roomId]/subscribe", () => {
     vi.clearAllMocks();
     mockAuth.mockResolvedValue(SESSION);
     mockGetAuthSession.mockReturnValue(SESSION);
-    mockGetRoomPublicFlag.mockResolvedValue({ isPublic: true });
+    mockCheckRoomAccess.mockResolvedValue({ allowed: true, role: "EDITOR" });
   });
 
   it("returns 401 when unauthenticated", async () => {
@@ -95,7 +97,7 @@ describe("POST /api/rooms/[roomId]/subscribe", () => {
   });
 
   it("returns 404 when the room does not exist", async () => {
-    mockGetRoomPublicFlag.mockResolvedValue(null);
+    vi.mocked(resolveRoomId).mockResolvedValueOnce(null);
     const res = await POST(makePostReq({ frequency: "DAILY" }), { params: PARAMS });
     expect(res.status).toBe(404);
   });

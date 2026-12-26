@@ -34,12 +34,14 @@ export interface RoomBroadcasterHandlers {
   /**
    * Update the in-memory WS client state (display name, color, branch, headSha).
    * Needed so presence broadcasts after a REST profile/branch update reflect the
-   * new values.
+   * new values. `linkId` is the share link the request came through, if any:
+   * guests of a link change only clients that joined through it.
    */
   updateClient: (
     roomId: string,
     clientId: string,
     updates: WsClientStateUpdate,
+    linkId: string | null,
   ) => void;
   /** Schedule a debounced presence broadcast for the room. */
   schedulePresence: (roomId: string) => void;
@@ -88,8 +90,9 @@ export function updateWsClientState(
   roomId: string,
   clientId: string,
   updates: WsClientStateUpdate,
+  linkId: string | null = null,
 ): void {
-  registry.__sketchgitRoomBroadcaster?.updateClient(roomId, clientId, updates);
+  registry.__sketchgitRoomBroadcaster?.updateClient(roomId, clientId, updates, linkId);
 }
 
 /** Schedule a debounced presence broadcast for a room. */

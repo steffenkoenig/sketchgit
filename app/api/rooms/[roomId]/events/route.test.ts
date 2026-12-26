@@ -63,7 +63,7 @@ describe('GET /api/rooms/[roomId]/events (P074)', () => {
   it('returns 403 when access is denied', async () => {
     mockAuth.mockResolvedValue(SESSION);
     mockResolveRoomId.mockResolvedValue('room_1');
-    mockCheckRoomAccess.mockResolvedValue({ allowed: false, reason: 'PRIVATE_ROOM' });
+    mockCheckRoomAccess.mockResolvedValue({ allowed: false, reason: 'NOT_A_MEMBER' });
     const res = await GET(makeRequest('room_1'), { params });
     expect(res.status).toBe(403);
     const json = await res.json() as { code: string };

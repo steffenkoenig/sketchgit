@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { RoomSnapshot } from "../db/dbLoadSnapshot";
 import type { WsMessage } from "../sketchgit/types";
-import { mayReceive, maySendState, scopeSnapshot, type WsScope } from "./wsScope";
+import { mayReceive, maySendState, scopeSnapshot, withoutHiddenBranches, type WsScope } from "./wsScope";
 
 const client = (overrides: Partial<WsScope> = {}): WsScope => ({
   clientId: "me", role: "EDITOR", currentBranch: "main",
@@ -79,5 +79,21 @@ describe("maySendState", () => {
     expect(maySendState(client())).toBe(true);
     expect(maySendState(client({ role: "VIEWER" }))).toBe(false);
     expect(maySendState(branchGuest)).toBe(false);
+  });
+});
+
+describe("messages from and about branches", () => {
+  it("brings what guests of a branch do only to those who are on it", () => {
+    const drawing = message("draw", { onlyBranches: ["feature"] });
+    expect(mayReceive(client({ currentBranch: "feature" }), drawing, undefined)).toBe(true);
+    expect(mayReceive(client(), drawing, undefined)).toBe(false);
+  });
+
+  it("does not tell guests which other branches people are on", () => {
+    const people = message("presence", { clients: [{ branch: "main", headSha: "b" }, { branch: "feature", headSha: "c" }] });
+    expect(withoutHiddenBranches(client(), people)).toBe(people);
+    expect(withoutHiddenBranches(branchGuest, people).clients).toEqual([{}, { branch: "feature", headSha: "c" }]);
+    expect(withoutHiddenBranches(commitGuest, people).clients).toEqual([{}, {}]);
+    expect(withoutHiddenBranches(branchGuest, message("profile", { name: "A", branch: "main" }))).toEqual({ type: "profile", name: "A" });
   });
 });

@@ -4,23 +4,21 @@
  * P070 – Centralised caching policies so they are easy to update.
  *
  * Three tiers:
- * - `immutableHeaders(sha)` – SHA-addressed content that never changes.
+ * - `revalidatedHeaders(sha)` – SHA-addressed content: kept, but checked on each use.
  * - `mutableHeaders()`      – Latest-HEAD content; must not be cached.
  * - `shortLivedHeaders()`   – Slowly-changing public content.
  */
 
-/** One year in seconds */
-const ONE_YEAR = 31_536_000;
-
 /**
- * Returns `Cache-Control: public, immutable` + `ETag` headers for content
- * immutably addressed by a commit SHA.  Safe for CDN caching.
+ * Returns headers for content addressed by a commit SHA. It never changes, but who may see it does:
+ * the browser keeps it and asks each time whether it may still be used (`ETag`); shared caches do
+ * not store it.
  *
  * @param sha – the commit SHA used to address this content
  */
-export function immutableHeaders(sha: string): Record<string, string> {
+export function revalidatedHeaders(sha: string): Record<string, string> {
   return {
-    "Cache-Control": `public, immutable, max-age=${ONE_YEAR}`,
+    "Cache-Control": "private, no-cache",
     ETag: `"${sha}"`,
   };
 }

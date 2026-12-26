@@ -6,20 +6,18 @@
  */
 import type { RoomSnapshot } from "../db/dbLoadSnapshot.js";
 import type { WsMessage } from "../sketchgit/types.js";
+import type { AccessScope } from "./roomAccess.js";
 
-export interface WsScope {
+export interface WsScope extends AccessScope {
   clientId: string;
   role: string;
   currentBranch: string;
-  shareScope: "ROOM" | "BRANCH" | "COMMIT" | null;
-  allowedBranches: string[] | null;
-  allowedCommitSha: string | null;
 }
 
 /** Messages about the people in the room or the connection itself, not about its content. */
 const CONTENT_FREE_TYPES = new Set(["presence", "profile", "user-left", "role-update", "ping", "error"]);
 
-function seesWholeRoom(client: WsScope): boolean {
+function seesWholeRoom(client: AccessScope): boolean {
   return client.shareScope === null || client.shareScope === "ROOM";
 }
 
@@ -45,14 +43,45 @@ function branchOf(message: WsMessage, sender: WsScope | undefined): string | und
 export function mayReceive(client: WsScope, message: WsMessage, sender: WsScope | undefined): boolean {
   if (message.type === "fullsync") return message.targetId === client.clientId && seesWholeRoom(client);
   if (message.type === "fullsync-request") return maySendState(client);
+  const onlyBranches = message.onlyBranches as string[] | undefined;
+  if (onlyBranches && !onlyBranches.includes(client.currentBranch)) return false;
   if (seesWholeRoom(client) || CONTENT_FREE_TYPES.has(message.type)) return true;
   if (client.shareScope === "COMMIT") return false;
   const branch = branchOf(message, sender);
   return branch !== undefined && (client.allowedBranches ?? []).includes(branch);
 }
 
-/** The part of the stored room state the client may see. */
-export function scopeSnapshot(client: WsScope, snapshot: RoomSnapshot): RoomSnapshot {
+type Position = { branch?: string | null; headSha?: string | null };
+
+/** The message without the branches of other people that the client may not see. */
+export function withoutHiddenBranches(client: WsScope, message: WsMessage): WsMessage {
+  if (seesWholeRoom(client)) return message;
+  const strip = <T extends Position>(position: T): T =>
+    position.branch && client.allowedBranches?.includes(position.branch)
+      ? position
+      : { ...position, branch: undefined, headSha: undefined };
+  if (message.type === "profile") return strip(message as WsMessage & Position);
+  if (message.type === "presence") return { ...message, clients: (message.clients as Position[]).map(strip) };
+  return message;
+}
+
+/** The given commits and everything they were created from or merged with. */
+export function historyOf<T extends { sha: string; parent: string | null; parents: string[] }>(
+  heads: string[], find: (sha: string) => T | undefined,
+): Map<string, T> {
+  const history = new Map<string, T>();
+  const pending = [...heads];
+  while (pending.length > 0) {
+    const commit = find(pending.pop()!);
+    if (!commit || history.has(commit.sha)) continue;
+    history.set(commit.sha, commit);
+    pending.push(...(commit.parent ? [commit.parent] : []), ...commit.parents);
+  }
+  return history;
+}
+
+/** The part of the stored room state somebody may see. */
+export function scopeSnapshot(client: AccessScope, snapshot: RoomSnapshot): RoomSnapshot {
   if (seesWholeRoom(client)) return snapshot;
 
   if (client.shareScope === "COMMIT") {
@@ -63,15 +92,7 @@ export function scopeSnapshot(client: WsScope, snapshot: RoomSnapshot): RoomSnap
 
   const allowed = client.allowedBranches ?? [];
   const branches = Object.fromEntries(Object.entries(snapshot.branches).filter(([name]) => allowed.includes(name)));
-  // The history of a branch includes the commits it was created from or merged with.
-  const commits: RoomSnapshot["commits"] = {};
-  const pending = Object.values(branches);
-  while (pending.length > 0) {
-    const commit = snapshot.commits[pending.pop()!];
-    if (!commit || commits[commit.sha]) continue;
-    commits[commit.sha] = commit;
-    pending.push(...(commit.parent ? [commit.parent] : []), ...commit.parents);
-  }
+  const commits = Object.fromEntries(historyOf(Object.values(branches), (sha) => snapshot.commits[sha]));
   const HEAD = allowed.includes(snapshot.HEAD) ? snapshot.HEAD : (Object.keys(branches)[0] ?? allowed[0] ?? "main");
   return { commits, branches, HEAD, detached: null };
 }

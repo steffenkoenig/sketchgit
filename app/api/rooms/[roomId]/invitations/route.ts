@@ -12,12 +12,11 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { getAuthSession } from "@/lib/authTypes";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { resolveRoomId, checkRoomAccess, createRoomInvitation, revokeRoomInvitations } from "@/lib/db/roomRepository";
+import { createRoomInvitation, revokeRoomInvitations } from "@/lib/db/roomRepository";
 import { generateInvitationToken, signInvitationToken } from "@/lib/server/invitationTokens";
+import { accessRoom } from "@/lib/server/requestAccess";
 
 export const CreateInvitationSchema = z.object({
   expiresInHours: z.coerce.number().int().min(1).max(168).default(24), // max 1 week
@@ -30,11 +29,9 @@ export async function POST(
 ) {
   const { roomId: roomIdOrSlug } = await params;
 
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {
@@ -44,20 +41,6 @@ export async function POST(
   if (!v.success) return v.response;
   const { expiresInHours, maxUses } = v.data;
 
-  // Resolve slug → canonical room ID
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  // Only room OWNER can create invitations
-  const access = await checkRoomAccess(roomId, authSession.user.id);
-  if (!access.allowed) {
-    return apiError(ApiErrorCode.FORBIDDEN, "Access denied", 403);
-  }
-  if (access.role !== "OWNER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Only the room owner can create invitations", 403);
-  }
 
   const token = generateInvitationToken();
   const expiresAt = new Date(Date.now() + expiresInHours * 60 * 60 * 1000);
@@ -65,7 +48,7 @@ export async function POST(
   await createRoomInvitation({
     token,
     roomId,
-    createdBy: authSession.user.id,
+    createdBy: access.userId!,
     expiresAt,
     maxUses,
   });
@@ -92,21 +75,10 @@ export async function DELETE(
 ) {
   const { roomId: roomIdOrSlug } = await params;
 
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  const access = await checkRoomAccess(roomId, authSession.user.id);
-  if (!access.allowed || access.role !== "OWNER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Only the room owner can revoke invitations", 403);
-  }
 
   const count = await revokeRoomInvitations(roomId);
   return NextResponse.json({ revoked: count });

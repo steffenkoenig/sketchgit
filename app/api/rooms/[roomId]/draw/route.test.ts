@@ -7,7 +7,7 @@ vi.mock('@/lib/auth', () => ({ auth: vi.fn() }));
 vi.mock('@/lib/authTypes', () => ({ getAuthSession: vi.fn() }));
 vi.mock('@/lib/db/roomRepository', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/lib/db/roomRepository')>();
-  return { ...mod, checkRoomAccess: vi.fn() };
+  return { ...mod, checkRoomAccess: vi.fn(), resolveRoomId: vi.fn(async (id: string) => id) };
 });
 vi.mock('@/lib/server/wsRoomBroadcaster', () => ({ broadcastToRoom: vi.fn() }));
 
@@ -72,7 +72,7 @@ describe('POST /api/rooms/[roomId]/draw', () => {
   });
 
   it('returns 403 when access is denied', async () => {
-    mockCheckRoomAccess.mockResolvedValue({ allowed: false });
+    mockCheckRoomAccess.mockResolvedValue({ allowed: false, reason: 'NOT_A_MEMBER' });
     const res = await POST(makePostReq({ type: 'draw', clientId: 'c1', canvas: '{}' }), { params: PARAMS });
     expect(res.status).toBe(403);
   });

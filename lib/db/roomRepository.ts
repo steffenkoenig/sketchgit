@@ -297,21 +297,24 @@ export async function getBranchHeads(roomId: string): Promise<Record<string, str
 
 export const COMMIT_PAGE_SIZE = 100;
 
+const onlyShas = (shas: Set<string> | null | undefined) => (shas ? { sha: { in: [...shas] } } : {});
+
 /**
  * Load the complete room state from the database. Returns null if the room
  * has no persisted commits yet (i.e. a brand-new room).
  *
  * Accepts optional cursor-based pagination: pass `cursor` (a commit SHA) to
  * start after that commit, and `take` to limit the page size (default 100).
+ * `shas` limits the result to these commits.
  */
 export async function loadRoomSnapshot(
   roomId: string,
-  options?: { cursor?: string; take?: number }
+  options?: { cursor?: string; take?: number; shas?: Set<string> | null }
 ): Promise<RoomSnapshot | null> {
   const take = options?.take ?? COMMIT_PAGE_SIZE;
   const [commits, branches, state] = await Promise.all([
     prismaRead.commit.findMany({
-      where: { roomId },
+      where: { roomId, ...onlyShas(options?.shas) },
       orderBy: { createdAt: "desc" },
       take,
       ...(options?.cursor ? { cursor: { sha: options.cursor }, skip: 1 } : {}),
@@ -660,7 +663,8 @@ export async function checkRoomAccess(
   userId: string | null,
   hasPasswordUnlock = false,
 ): Promise<RoomAccessResult> {
-  const room = await prismaRead.room.findUnique({
+  // Asked of the primary: a replica may not know yet that somebody has lost access.
+  const room = await prismaWrite.room.findUnique({
     where: { id: roomId },
     select: { isPublic: true, passwordHash: true, ownerId: true },
   });
@@ -681,7 +685,7 @@ export async function checkRoomAccess(
       return { allowed: true, role: "EDITOR" };
     }
     // Resolve the authenticated user's role (if they have a membership)
-    const membership = await prismaRead.roomMembership.findUnique({
+    const membership = await prismaWrite.roomMembership.findUnique({
       where: { roomId_userId: { roomId, userId } },
       select: { role: true },
     });
@@ -692,7 +696,7 @@ export async function checkRoomAccess(
   // Private room
   if (!userId) return { allowed: false, reason: "PRIVATE_ROOM" };
 
-  const membership = await prismaRead.roomMembership.findUnique({
+  const membership = await prismaWrite.roomMembership.findUnique({
     where: { roomId_userId: { roomId, userId } },
     select: { role: true },
   });
@@ -737,58 +741,16 @@ export async function resolveRoomId(idOrSlug: string): Promise<string | null> {
 // ─── Room lookup helpers (BUG-001) ────────────────────────────────────────────
 
 /**
- * Return isPublic flag for a room, or null if the room does not exist.
- * Used by route handlers that need to gate access on room visibility.
- */
-export async function getRoomPublicFlag(
-  roomId: string,
-): Promise<{ isPublic: boolean } | null> {
-  return prismaRead.room.findUnique({ where: { id: roomId }, select: { isPublic: true } });
-}
-
-/**
- * Return a user's membership role in a room, or null if they are not a member.
- */
-export async function getRoomMembership(
-  roomId: string,
-  userId: string,
-): Promise<{ role: MemberRole } | null> {
-  return prismaRead.roomMembership.findUnique({
-    where: { roomId_userId: { roomId, userId } },
-    select: { role: true },
-  });
-}
-
-/**
  * Return the room owner id and whether `userId` has an OWNER membership.
  * Returns null when the room does not exist.
  */
 type RoomOwnership = { ownerId: string | null; isOwner: boolean };
 
-// lru-cache's value type must extend `{}`, so a `null` result (room not
-// found) is wrapped in a `{ result }` box rather than cached directly.
-const roomOwnershipCache = new LRUCache<string, { result: RoomOwnership | null }>({
-  max: 1000,
-  ttl: 1000 * 60 * 5, // 5 minutes
-});
-
-// Exposed for tests: this module-level cache otherwise persists across test
-// cases within the same file (they don't mock roomRepository itself, only
-// the underlying Prisma client), so a stale entry from an earlier test can
-// leak into a later one that expects a different result for the same
-// roomId/userId pair.
-export const _test_clearRoomOwnershipCache = (): void => roomOwnershipCache.clear();
-
 export async function getRoomOwnership(
   roomId: string,
   userId: string,
 ): Promise<RoomOwnership | null> {
-  const cacheKey = `${roomId}:${userId}`;
-
-  const cached = roomOwnershipCache.get(cacheKey);
-  if (cached !== undefined) return cached.result;
-
-  const room = await prismaRead.room.findUnique({
+  const room = await prismaWrite.room.findUnique({
     where: { id: roomId },
     select: {
       ownerId: true,
@@ -798,16 +760,11 @@ export async function getRoomOwnership(
       },
     },
   });
-  if (!room) {
-    roomOwnershipCache.set(cacheKey, { result: null }, { ttl: NOT_FOUND_TTL_MS });
-    return null;
-  }
-  const result: RoomOwnership = {
+  if (!room) return null;
+  return {
     ownerId: room.ownerId,
     isOwner: room.ownerId === userId || room.memberships.length > 0,
   };
-  roomOwnershipCache.set(cacheKey, { result });
-  return result;
 }
 
 /**
@@ -885,6 +842,7 @@ export async function getCommitPage(
   roomId: string,
   take: number,
   cursor?: string,
+  shas?: Set<string> | null,
 ): Promise<{
   commits: Array<{
     sha: string;
@@ -897,7 +855,7 @@ export async function getCommitPage(
   nextCursor: string | null;
 }> {
   const rows = await prismaRead.commit.findMany({
-    where: { roomId },
+    where: { roomId, ...onlyShas(shas) },
     orderBy: { createdAt: "desc" },
     take: take + 1,
     ...(cursor ? { cursor: { sha: cursor }, skip: 1 } : {}),
@@ -1070,9 +1028,6 @@ export async function addRoomMember(
     update: {},
     create: { roomId, userId, role },
   });
-  // A brand-new membership (in particular OWNER) can change this user's
-  // getRoomOwnership() result if it was already cached as non-owner.
-  roomOwnershipCache.delete(`${roomId}:${userId}`);
 }
 
 // ─── P091: Room member role management ─────────────────────────────────────
@@ -1152,10 +1107,6 @@ export async function setRoomMemberRole(
     where: { roomId_userId: { roomId, userId } },
     data: { role },
   });
-  // A role change involving OWNER (either direction) can change this
-  // member's getRoomOwnership() result, so drop the now-possibly-stale
-  // cache entry rather than waiting out its TTL.
-  roomOwnershipCache.delete(`${roomId}:${userId}`);
   return { ok: true };
 }
 
@@ -1266,6 +1217,25 @@ export async function getShareLinkByToken(token: string): Promise<{
       room: { select: { isPublic: true } },
     },
   });
+}
+
+/**
+ * The link that gives access to a room, out of those somebody has opened (`ids`, the latest first).
+ * Links to the whole room with more than viewing rights make people members instead.
+ */
+export async function findShareLinkForRoom(roomId: string, ids: string[]) {
+  const links = await prismaWrite.shareLink.findMany({
+    where: {
+      id: { in: ids },
+      roomId,
+      AND: [
+        { OR: [{ expiresAt: null }, { expiresAt: { gt: new Date() } }] },
+        { OR: [{ scope: { not: "ROOM" } }, { permission: "VIEW" }] },
+      ],
+    },
+    select: { id: true, scope: true, branches: true, commitSha: true, permission: true, expiresAt: true },
+  });
+  return links.sort((one, other) => ids.indexOf(one.id) - ids.indexOf(other.id))[0] ?? null;
 }
 
 /**
@@ -1398,14 +1368,28 @@ export async function getRoomSubscription(
   });
 }
 
+const roomForSubscriber = {
+  slug: true, isPublic: true, ownerId: true, memberships: { select: { userId: true } },
+} as const;
+
+/** Whether somebody with a subscription may (still) hear about the room. */
+function canFollow(
+  room: { isPublic: boolean; ownerId: string | null; memberships: { userId: string }[] }, userId: string,
+): boolean {
+  return room.isPublic || room.ownerId === userId || room.memberships.some((member) => member.userId === userId);
+}
+
 /** Lists all of a user's active room subscriptions, newest-first — for the dashboard. */
 export async function getUserSubscriptions(userId: string): Promise<RoomSubscriptionSummary[]> {
   const rows = await prismaRead.roomSubscription.findMany({
     where: { userId },
     orderBy: { createdAt: "desc" },
-    select: { id: true, roomId: true, frequency: true, createdAt: true, room: { select: { slug: true } } },
+    select: { id: true, roomId: true, frequency: true, createdAt: true, room: { select: roomForSubscriber } },
   });
-  return rows.map((r) => ({ id: r.id, roomId: r.roomId, frequency: r.frequency, createdAt: r.createdAt, roomSlug: r.room.slug }));
+  return rows.map((r) => ({
+    id: r.id, roomId: r.roomId, frequency: r.frequency, createdAt: r.createdAt,
+    roomSlug: canFollow(r.room, userId) ? r.room.slug : null,
+  }));
 }
 
 /**
@@ -1521,10 +1505,10 @@ export async function getDueSubscriptions(
       userId: true,
       lastSentAt: true,
       user: { select: { email: true } },
-      room: { select: { slug: true } },
+      room: { select: roomForSubscriber },
     },
   });
   return rows
-    .filter((r): r is typeof r & { user: { email: string } } => r.user.email !== null)
+    .filter((r): r is typeof r & { user: { email: string } } => r.user.email !== null && canFollow(r.room, r.userId))
     .map((r) => ({ id: r.id, roomId: r.roomId, userId: r.userId, userEmail: r.user.email, roomSlug: r.room.slug, lastSentAt: r.lastSentAt }));
 }

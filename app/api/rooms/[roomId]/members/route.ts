@@ -5,10 +5,8 @@
  * Owner-only: membership lists are not exposed to non-owners.
  */
 import { NextRequest, NextResponse } from "next/server";
-import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { auth } from "@/lib/auth";
-import { getAuthSession } from "@/lib/authTypes";
-import { resolveRoomId, checkRoomAccess, listRoomMembers } from "@/lib/db/roomRepository";
+import { listRoomMembers } from "@/lib/db/roomRepository";
+import { accessRoom } from "@/lib/server/requestAccess";
 
 export async function GET(
   req: NextRequest,
@@ -16,21 +14,10 @@ export async function GET(
 ) {
   const { roomId: roomIdOrSlug } = await params;
 
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  const access = await checkRoomAccess(roomId, authSession.user.id);
-  if (!access.allowed || access.role !== "OWNER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Access denied", 403);
-  }
 
   const members = await listRoomMembers(roomId);
   return NextResponse.json({ members });
