@@ -63,6 +63,8 @@ function getCanvasAPI(canvas: CanvasEngine) {
     // P096 – minimap navigation. getMinimapData() has a return value, so
     // MinimapPanel reads it through the dedicated stable getter in
     // SketchGitApp.tsx (same pattern getCanvasJson uses) rather than call().
+    /** Where the drawing is on the screen, for the comments. */
+    getViewport: () => canvas.getViewport(),
     getMinimapData: () => canvas.getMinimapData(),
     panToWorldPoint: (x: number, y: number) => canvas.panToWorldPoint(x, y),
     panByScreenDelta: (dx: number, dy: number) => canvas.panByScreenDelta(dx, dy),

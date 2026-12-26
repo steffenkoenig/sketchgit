@@ -11,6 +11,7 @@ import { buildsOn } from '../git/mergeEngine';
 import type { Commit } from '../types';
 import type { BranchHead } from '../git/incomingCommit';
 import { logger } from '../logger';
+import { COMMENTS_CHANGED } from '../comments';
 import { enqueueAction, type OfflineActionPath } from '../offline/offlineDb';
 import { isOnline } from '../offline/networkStatus';
 import { drainOfflineQueue } from '../offline/offlineSync';
@@ -375,6 +376,10 @@ export class CollaborationManager {
         this.cb.updateUI();
         break;
       }
+
+      case 'comments-changed':
+        document.dispatchEvent(new CustomEvent(COMMENTS_CHANGED));
+        break;
 
       case 'role-update': {
         // P091 – server pushed a new role for this connection (an owner
