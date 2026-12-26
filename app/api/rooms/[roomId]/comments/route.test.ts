@@ -73,7 +73,7 @@ describe('comments of a room', () => {
   it('shows nothing to somebody without access', async () => {
     vi.mocked(checkRoomAccess).mockResolvedValue({ allowed: false, reason: 'PASSWORD_REQUIRED' });
     expect((await GET(request('GET'), room())).status).toBe(401);
-    vi.mocked(checkRoomAccess).mockResolvedValue({ allowed: false, reason: 'PRIVATE_ROOM' });
+    vi.mocked(checkRoomAccess).mockResolvedValue({ allowed: false, reason: 'NOT_A_MEMBER' });
     expect((await GET(request('GET'), room())).status).toBe(403);
     expect((await GET(request('GET'), room('not a room!'))).status).toBe(404);
     expect(listComments).not.toHaveBeenCalled();

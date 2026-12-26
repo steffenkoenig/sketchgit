@@ -1,5 +1,5 @@
 
-import { createWsConnectionHandler } from "./lib/server/wsConnectionHandler.js";
+import { createWsConnectionHandler, recheckExpired, recheckRoom } from "./lib/server/wsConnectionHandler.js";
 import { dbLoadSnapshot } from "./lib/db/dbLoadSnapshot.js";
 /**
  * SketchGit custom Node.js server.
@@ -34,7 +34,8 @@ import { checkDbHealth } from "./lib/db/health.js";
 import { parseAllowedOrigins } from "./lib/server/allowedOrigins.js";
 import { parseCookies } from "./lib/server/cookieHelpers.js";
 import { CLIENT_IP_HEADER, clientIpFromConnection } from "./lib/server/clientIp.js";
-import { mayReceive } from "./lib/server/wsScope.js";
+import { mayReceive, withoutHiddenBranches } from "./lib/server/wsScope.js";
+import type { AccessScope } from "./lib/server/roomAccess.js";
 import { getGlobalPresence } from "./lib/server/presence.js";
 import { initRoomBroadcaster } from "./lib/server/wsRoomBroadcaster.js";
 import { shutdownTelemetry } from "./lib/telemetry.js";
@@ -197,7 +198,7 @@ async function initRedis(): Promise<void> {
 
 // ─── In-memory state ──────────────────────────────────────────────────────────
 
-type ClientState = WebSocket & {
+type ClientState = WebSocket & AccessScope & {
   clientId: string;
   roomId: string;
   userId: string | null;
@@ -209,12 +210,9 @@ type ClientState = WebSocket & {
   currentBranch: string;
   /** P079 – HEAD SHA for the client's current branch tip */
   currentHeadSha: string | null;
-  /** P091 – scope restriction from share link (null = full access) */
-  shareScope: "ROOM" | "BRANCH" | "COMMIT" | null;
-  /** P091 – branch names the client may access (non-null for BRANCH scope) */
-  allowedBranches: string[] | null;
-  /** P091 – commit SHA the client may access (non-null for COMMIT scope) */
-  allowedCommitSha: string | null;
+  /** The share link the client joined through, and when it ends. */
+  linkId: string | null;
+  accessExpiresAt: Date | null;
   /** Internal: user id resolved during WebSocket upgrade */
   _userId?: string | null;
   /** Internal: remote IP captured during the HTTP upgrade */
@@ -370,12 +368,17 @@ function broadcastLocalRoom(
   // next client to join has to load the new state.
   if (payload.type === "commit" || payload.type === "branch-update") roomCache.invalidate(roomId);
 
+  if (payload.type === "access-changed") {
+    void recheckRoom(roomId, { rooms, sendTo, logger });
+    return;
+  }
+
   const room = rooms.get(roomId);
   if (!room) return;
   const sender = room.get(String(payload.senderId ?? excludeClientId ?? ""));
   for (const [clientId, client] of room.entries()) {
     if (excludeClientId && clientId === excludeClientId) continue;
-    if (mayReceive(client, payload, sender)) sendTo(client, payload);
+    if (mayReceive(client, payload, sender)) sendTo(client, withoutHiddenBranches(client, payload));
   }
 }
 
@@ -479,11 +482,11 @@ function schedulePushPresence(roomId: string): void {
  */
 initRoomBroadcaster({
   broadcast: broadcastRoom,
-  updateClient: (roomId, clientId, updates) => {
+  updateClient: (roomId, clientId, updates, linkId) => {
     const room = rooms.get(roomId);
     if (!room) return;
     const client = room.get(clientId);
-    if (!client) return;
+    if (!client || client.linkId !== linkId) return;
     if (updates.displayName !== undefined) client.displayName = updates.displayName;
     if (updates.displayColor !== undefined) client.displayColor = updates.displayColor;
     if (updates.currentBranch !== undefined) client.currentBranch = updates.currentBranch;
@@ -822,6 +825,7 @@ void app.prepare()
         sendTo(clientState, { type: "ping" });
       }
     }
+    void recheckExpired({ rooms, sendTo, logger });
   }, PING_INTERVAL_MS);
 
   // ─── Graceful shutdown (P023) ──────────────────────────────────────────────

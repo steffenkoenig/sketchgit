@@ -682,27 +682,6 @@ describe('setRoomMemberRole (P091)', () => {
     expect(result).toEqual({ ok: true });
     expect(prisma.roomMembership.count).not.toHaveBeenCalled();
   });
-
-  it('invalidates the cached getRoomOwnership result for this room/user after a role change', async () => {
-    mock.roomFindUnique.mockResolvedValue({ ownerId: 'someone_else', memberships: [] });
-    expect(await getRoomOwnership('room_role_change', 'usr_1')).toEqual({
-      ownerId: 'someone_else',
-      isOwner: false,
-    });
-    expect(mock.roomFindUnique).toHaveBeenCalledTimes(1);
-
-    mock.membershipFindUnique.mockResolvedValue({ role: 'EDITOR' });
-    (prisma.roomMembership.update as ReturnType<typeof vi.fn>).mockResolvedValue({});
-    await setRoomMemberRole('room_role_change', 'usr_1', 'OWNER');
-
-    mock.roomFindUnique.mockResolvedValue({ ownerId: 'someone_else', memberships: [{ role: 'OWNER' }] });
-    expect(await getRoomOwnership('room_role_change', 'usr_1')).toEqual({
-      ownerId: 'someone_else',
-      isOwner: true,
-    });
-    // Once more by setRoomMemberRole itself, to see who created the room.
-    expect(mock.roomFindUnique).toHaveBeenCalledTimes(3);
-  });
 });
 
 describe('addRoomMember', () => {
@@ -716,24 +695,6 @@ describe('addRoomMember', () => {
       update: {},
       create: { roomId: 'room_1', userId: 'usr_1', role: 'VIEWER' },
     });
-  });
-
-  it('invalidates a stale negative getRoomOwnership cache entry once the user is granted OWNER', async () => {
-    mock.roomFindUnique.mockResolvedValue({ ownerId: 'someone_else', memberships: [] });
-    expect(await getRoomOwnership('room_new_member', 'usr_1')).toEqual({
-      ownerId: 'someone_else',
-      isOwner: false,
-    });
-
-    (prisma.roomMembership.upsert as ReturnType<typeof vi.fn>).mockResolvedValue({});
-    await addRoomMember('room_new_member', 'usr_1', 'OWNER');
-
-    mock.roomFindUnique.mockResolvedValue({ ownerId: 'someone_else', memberships: [{ role: 'OWNER' }] });
-    expect(await getRoomOwnership('room_new_member', 'usr_1')).toEqual({
-      ownerId: 'someone_else',
-      isOwner: true,
-    });
-    expect(mock.roomFindUnique).toHaveBeenCalledTimes(2);
   });
 });
 
@@ -786,8 +747,8 @@ describe('Room email subscriptions (P094)', () => {
   describe('getUserSubscriptions', () => {
     it('maps rows to flattened summaries with roomSlug', async () => {
       (prisma.roomSubscription.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
-        { id: 'sub_1', roomId: 'room_1', frequency: 'DAILY', createdAt: new Date(1000), room: { slug: 'my-room' } },
-        { id: 'sub_2', roomId: 'room_2', frequency: 'HOURLY', createdAt: new Date(2000), room: { slug: null } },
+        { id: 'sub_1', roomId: 'room_1', frequency: 'DAILY', createdAt: new Date(1000), room: { slug: 'my-room', isPublic: true } },
+        { id: 'sub_2', roomId: 'room_2', frequency: 'HOURLY', createdAt: new Date(2000), room: { slug: null, isPublic: true } },
       ]);
       const result = await getUserSubscriptions('usr_1');
       expect(result).toEqual([
@@ -844,8 +805,8 @@ describe('Room email subscriptions (P094)', () => {
     it('filters out subscribers with no email and flattens the shape, including lastSentAt', async () => {
       const lastSentAt = new Date('2025-12-31T00:00:00Z');
       (prisma.roomSubscription.findMany as ReturnType<typeof vi.fn>).mockResolvedValue([
-        { id: 'sub_1', roomId: 'room_1', userId: 'usr_1', lastSentAt, user: { email: 'a@b.com' }, room: { slug: 'my-room' } },
-        { id: 'sub_2', roomId: 'room_2', userId: 'usr_2', lastSentAt: null, user: { email: null }, room: { slug: null } },
+        { id: 'sub_1', roomId: 'room_1', userId: 'usr_1', lastSentAt, user: { email: 'a@b.com' }, room: { slug: 'my-room', isPublic: true } },
+        { id: 'sub_2', roomId: 'room_2', userId: 'usr_2', lastSentAt: null, user: { email: null }, room: { slug: null, isPublic: true } },
       ]);
       const result = await getDueSubscriptions('DAILY', new Date('2026-01-01T00:00:00Z'));
       // The email:null row would already be excluded by the DB-level
@@ -940,7 +901,6 @@ describe('resolveRoomId caching', () => {
       mock.roomFindFirst.mockResolvedValue(null);
       mock.roomFindUnique.mockResolvedValue(null);
       expect(await resolveRoomId('late-room')).toBeNull();
-      expect(await getRoomOwnership('late-room', 'usr_1')).toBeNull();
 
       mock.roomFindFirst.mockResolvedValue({ id: 'late-room' });
       mock.roomFindUnique.mockResolvedValue({ ownerId: 'usr_1', memberships: [] });
@@ -948,7 +908,6 @@ describe('resolveRoomId caching', () => {
       // The cache itself remembers the time for a millisecond.
       await new Promise((resolve) => setTimeout(resolve, 5));
       expect(await resolveRoomId('late-room')).toBe('late-room');
-      expect((await getRoomOwnership('late-room', 'usr_1'))?.isOwner).toBe(true);
     } finally {
       now.mockRestore();
       await new Promise((resolve) => setTimeout(resolve, 5));
@@ -990,43 +949,15 @@ describe('resolveRoomId caching', () => {
   });
 });
 
-describe('getRoomOwnership caching', () => {
+describe('getRoomOwnership', () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it('caches an owner result so a second lookup skips the DB', async () => {
-    mock.roomFindUnique.mockResolvedValue({ ownerId: 'user_1', memberships: [] });
-
-    expect(await getRoomOwnership('room_owner_cache', 'user_1')).toEqual({
-      ownerId: 'user_1',
-      isOwner: true,
-    });
-    expect(await getRoomOwnership('room_owner_cache', 'user_1')).toEqual({
-      ownerId: 'user_1',
-      isOwner: true,
-    });
-
-    expect(mock.roomFindUnique).toHaveBeenCalledTimes(1);
-  });
-
-  it('caches a not-found (null) result distinctly from a real result', async () => {
-    mock.roomFindUnique.mockResolvedValue(null);
-
-    expect(await getRoomOwnership('room_missing_cache', 'user_1')).toBeNull();
-    expect(await getRoomOwnership('room_missing_cache', 'user_1')).toBeNull();
-
-    expect(mock.roomFindUnique).toHaveBeenCalledTimes(1);
-  });
-
-  it('caches distinctly per roomId/userId pair', async () => {
-    mock.roomFindUnique
-      .mockResolvedValueOnce({ ownerId: 'user_1', memberships: [] })
-      .mockResolvedValueOnce({ ownerId: 'user_1', memberships: [{ role: 'OWNER' }] });
-
-    const a = await getRoomOwnership('room_multi_cache', 'user_1');
-    const b = await getRoomOwnership('room_multi_cache', 'user_2');
-
-    expect(a).toEqual({ ownerId: 'user_1', isOwner: true });
-    expect(b).toEqual({ ownerId: 'user_1', isOwner: true });
-    expect(mock.roomFindUnique).toHaveBeenCalledTimes(2);
+  it('asks each time, so that a role that was taken away ends at once', async () => {
+    mock.roomFindUnique.mockResolvedValueOnce({ ownerId: 'user_1', memberships: [{ role: 'OWNER' }] });
+    expect(await getRoomOwnership('room_1', 'user_2')).toEqual({ ownerId: 'user_1', isOwner: true });
+    mock.roomFindUnique.mockResolvedValueOnce({ ownerId: 'user_1', memberships: [] });
+    expect(await getRoomOwnership('room_1', 'user_2')).toEqual({ ownerId: 'user_1', isOwner: false });
+    mock.roomFindUnique.mockResolvedValueOnce(null);
+    expect(await getRoomOwnership('room_1', 'user_2')).toBeNull();
   });
 });

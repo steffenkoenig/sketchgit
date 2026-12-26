@@ -229,13 +229,13 @@ describe('GET /api/rooms/[roomId]/export', () => {
 
   // ── P070: Cache-Control headers ─────────────────────────────────────────────
 
-  it('returns immutable Cache-Control header when sha is provided', async () => {
+  it('lets the browser keep an export of a commit, but check it on each use', async () => {
     mock.commitFindUnique.mockResolvedValue(SNAPSHOT_COMMIT);
     mock.queryRaw.mockResolvedValue([SNAPSHOT_COMMIT]);
     const req = makeRequest(ROOM_ID, { sha: COMMIT_SHA });
     const res = await GET(req, { params });
     expect(res.status).toBe(200);
-    expect(res.headers.get('cache-control')).toContain('immutable');
+    expect(res.headers.get('cache-control')).toBe('private, no-cache');
     expect(res.headers.get('etag')).toBe(`"${COMMIT_SHA}"`);
   });
 

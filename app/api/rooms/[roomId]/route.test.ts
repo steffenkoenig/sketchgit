@@ -23,7 +23,6 @@ import { prisma } from '@/lib/db/prisma';
 import { hashPassword } from '@/lib/passwordHashing';
 import { NextRequest } from 'next/server';
 import { makeRoom, makeMembership } from '@/lib/test/factories';
-import { _test_clearRoomOwnershipCache } from '@/lib/db/roomRepository';
 
 const mockAuth = auth as ReturnType<typeof vi.fn>;
 const mockRoomFindUnique = prisma.room.findUnique as ReturnType<typeof vi.fn>;
@@ -48,7 +47,6 @@ describe('PATCH /api/rooms/[roomId] (P049)', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    _test_clearRoomOwnershipCache();
   });
 
   it('returns 401 when not authenticated', async () => {

@@ -13,10 +13,9 @@ import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { broadcastToRoom, updateWsClientState, schedulePresenceBroadcast } from "@/lib/server/wsRoomBroadcaster";
 import { WsBranchUpdateSchema } from "@/lib/api/wsSchemas";
-import { checkRoomAccess, appendRoomEvent, deleteBranch, rollbackBranch } from "@/lib/db/roomRepository";
-import { auth } from "@/lib/auth";
-import { getAuthSession } from "@/lib/authTypes";
-import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "@/lib/server/roomPasswordCookie";
+import { appendRoomEvent, deleteBranch, rollbackBranch } from "@/lib/db/roomRepository";
+import { getVisibleShas } from "@/lib/db/visibleCommits";
+import { accessRoom, mayUseBranch } from "@/lib/server/requestAccess";
 
 export const BranchRequestSchema = WsBranchUpdateSchema.extend({
   clientId: z.string().min(1).max(64),
@@ -28,7 +27,7 @@ export async function POST(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
-  const { roomId } = await params;
+  const { roomId: roomIdOrSlug } = await params;
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {
@@ -40,19 +39,15 @@ export async function POST(
 
   const { clientId, senderName, senderColor, branch, headSha, isRollback, isDeleted, detached } = v.data;
 
-  // Access control
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  const hasPasswordUnlock = hasValidRoomUnlock(req.cookies.get(ROOM_UNLOCK_COOKIE_NAME)?.value, roomId);
-  const access = await checkRoomAccess(roomId, authSession?.user.id ?? null, hasPasswordUnlock);
-  if (!access.allowed) {
-    if (access.reason === "PASSWORD_REQUIRED") {
-      return apiError(ApiErrorCode.ROOM_PASSWORD_REQUIRED, "This room requires a password", 401);
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "write", mayBeNew: true });
+  if (access.refusal) return access.refusal;
+  const { roomId, userId } = access;
+  if (access.allowedBranches) {
+    // Guests of a branch work on it: they neither delete it nor bring in commits from elsewhere.
+    const shas = await getVisibleShas(roomId, access);
+    if (isDeleted || !mayUseBranch(access, branch) || (headSha && !shas?.has(headSha))) {
+      return apiError(ApiErrorCode.FORBIDDEN, "The share link does not cover this", 403);
     }
-    return apiError(ApiErrorCode.FORBIDDEN, "Access denied", 403);
-  }
-  if (access.role === "VIEWER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Read-only access", 403);
   }
 
   if (isRollback && branch && !(await rollbackBranch(roomId, branch, headSha))) {
@@ -68,14 +63,14 @@ export async function POST(
     updateWsClientState(roomId, clientId, {
       currentBranch: branch,
       currentHeadSha: headSha,
-    });
+    }, access.linkId);
     schedulePresenceBroadcast(roomId);
   }
 
   // P074 – append branch event to activity log (non-blocking)
   if (!isDeleted) {
     const evType = isRollback ? "ROLLBACK" : "BRANCH_CHECKOUT";
-    void appendRoomEvent(roomId, evType, authSession?.user.id ?? null, {
+    void appendRoomEvent(roomId, evType, userId, {
       branch,
       headSha,
     }).catch(() => {});

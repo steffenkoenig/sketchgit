@@ -13,10 +13,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { auth } from "@/lib/auth";
-import { getAuthSession } from "@/lib/authTypes";
-import { resolveRoomId, checkRoomAccess, setRoomMemberRole } from "@/lib/db/roomRepository";
+import { setRoomMemberRole } from "@/lib/db/roomRepository";
 import { updateClientRole } from "@/lib/server/wsRoomBroadcaster";
+import { accessRoom } from "@/lib/server/requestAccess";
 
 export const UpdateMemberRoleSchema = z.object({
   role: z.enum(["OWNER", "EDITOR", "COMMITTER", "VIEWER"]),
@@ -28,21 +27,10 @@ export async function PATCH(
 ) {
   const { roomId: roomIdOrSlug, userId: targetUserId } = await params;
 
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  const access = await checkRoomAccess(roomId, authSession.user.id);
-  if (!access.allowed || access.role !== "OWNER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Access denied", 403);
-  }
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {

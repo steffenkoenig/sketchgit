@@ -3,12 +3,13 @@
  * over HTTP and WebSocket. Runs in CI; locally set TEST_DATABASE_URL to a
  * migrated database.
  */
+import { randomUUID } from "node:crypto";
 import { spawn, type ChildProcess } from "node:child_process";
 import { createServer, connect, type AddressInfo } from "node:net";
 import { WebSocket } from "ws";
 import { encode } from "@auth/core/jwt";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { signScopeCookie, SCOPE_COOKIE_NAME, type ScopeCookiePayload } from "@/lib/server/shareLinkTokens";
+import { addShareLink, SHARE_COOKIE_NAME } from "@/lib/server/shareLinkTokens";
 
 const url = process.env.TEST_DATABASE_URL;
 if (url) process.env.DATABASE_URL = url;
@@ -76,14 +77,13 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
     peers.push(peer);
     return peer;
   };
-  const share = (room: string, payload: Partial<ScopeCookiePayload>) => ({
-    cookie: `${SCOPE_COOKIE_NAME}=${signScopeCookie({
-      linkId: "l", roomId: room, scope: "ROOM", branches: [], commitSha: null, permission: "VIEW",
-      exp: Date.now() + 60_000, ...payload,
-    })}`,
-  });
+  const share = async (room: string, link: { scope: "ROOM" | "BRANCH" | "COMMIT"; branches?: string[]; commitSha?: string }) => {
+    const data = { token: randomUUID(), roomId: room, permission: "VIEW" as const, ...link };
+    const { id: linkId } = await prisma.shareLink.create({ data });
+    return { linkId, headers: { cookie: `${SHARE_COOKIE_NAME}=${addShareLink(undefined, linkId)}` } };
+  };
   const sessionCookie = async (name: string, userId: string) => ({
-    cookie: `${name}=${await encode({ token: { sub: userId }, secret, salt: name })}`,
+    cookie: `${name}=${await encode({ token: { sub: userId, id: userId }, secret, salt: name })}`,
   });
   const commit = (room: string, sha: string, branch: string, clientId: string) =>
     fetch(`${origin}/api/rooms/${room}/commits`, {
@@ -248,7 +248,7 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
     });
 
     it("limits a branch link to that branch", async () => {
-      const guest = join(room, share(room, { scope: "BRANCH", branches: ["main"] }));
+      const guest = join(room, (await share(room, { scope: "BRANCH", branches: ["main"] })).headers);
       const { commits, branches } = await guest.next("fullsync");
       expect(Object.keys(commits as object)).toEqual([`${id}-main`]);
       expect(Object.keys(branches as object)).toEqual(["main"]);
@@ -257,7 +257,7 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
     it("does not pass the state of others to a commit link, nor its messages to others", async () => {
       const owner = join(room, await sessionCookie("authjs.session-token", `${id}-user`));
       await owner.next("welcome");
-      const guest = join(room, share(room, { scope: "COMMIT", commitSha: `${id}-main` }));
+      const guest = join(room, (await share(room, { scope: "COMMIT", commitSha: `${id}-main` })).headers);
       const { clientId } = await guest.next("welcome");
       expect(Object.keys((await guest.next("fullsync")).commits as object)).toEqual([`${id}-main`]);
 
@@ -274,7 +274,7 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
       const [owner, second, third] = [join(room, cookie), join(room, cookie), join(room, cookie)];
       const targetId = (await second.next("welcome")).clientId;
       await third.next("welcome");
-      const viewer = join(room, share(room, { scope: "ROOM", permission: "VIEW" }));
+      const viewer = join(room, (await share(room, { scope: "ROOM" })).headers);
       expect(await viewer.next("welcome")).toMatchObject({ role: "VIEWER" });
       const marked = (HEAD: string) => JSON.stringify({ type: "fullsync", targetId, commits: {}, branches: {}, HEAD, detached: null });
 
@@ -284,6 +284,20 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
       await waitFor(() => second.messages.some((message) => message.HEAD === "from-owner"), "the state");
       expect(second.messages.some((message) => message.HEAD === "from-viewer")).toBe(false);
       expect(third.messages.some((message) => message.HEAD === "from-owner")).toBe(false);
+    });
+
+    it("sends guests away when their link is revoked, and nobody else", async () => {
+      const cookie = await sessionCookie("authjs.session-token", `${id}-user`);
+      const [first, second] = [await share(room, { scope: "ROOM" }), await share(room, { scope: "BRANCH", branches: ["main"] })];
+      const [owner, guest, other] = [join(room, cookie), join(room, first.headers), join(room, second.headers)];
+      await Promise.all([owner, guest, other].map((peer) => peer.next("welcome")));
+
+      const revoked = await fetch(`${origin}/api/rooms/${room}/share-links/${first.linkId}`, { method: "DELETE", headers: cookie });
+      expect(revoked.status).toBe(200);
+      expect(await guest.next("error")).toMatchObject({ code: "ACCESS_DENIED", reason: "PRIVATE_ROOM" });
+      await waitFor(() => guest.closeCode === 1008, "the close");
+      expect([owner.closeCode, other.closeCode]).toEqual([null, null]);
+      expect([owner, other].some((peer) => peer.has("access-changed"))).toBe(false);
     });
   });
 });

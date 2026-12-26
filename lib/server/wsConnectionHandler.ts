@@ -6,20 +6,20 @@ import { trace } from "@opentelemetry/api";
 import { wsMessageCounter } from "./metrics.js";
 
 import type { Env } from "../env.js";
-import { checkRoomAccess, addRoomMember, resolveRoomId, appendRoomEvent, type ClientRole, type RoomAccessResult } from "../db/roomRepository.js";
+import { loadRoomSnapshot, resolveRoomId, appendRoomEvent, type ClientRole } from "../db/roomRepository.js";
 import type { WsMessage } from "../sketchgit/types.js";
 import type { RoomSnapshot } from "../db/dbLoadSnapshot.js";
 
 import { parseCookies } from "./cookieHelpers.js";
-import { verifyScopeCookie, mapPermissionToRole } from "./shareLinkTokens.js";
-import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "./roomPasswordCookie.js";
+import { getVisibleShas } from "../db/visibleCommits.js";
+import { resolveAccess, type AccessScope, type RoomAccess } from "./roomAccess.js";
 import { InboundWsMessageSchema } from "../api/wsSchemas.js";
 import { maySendState, scopeSnapshot } from "./wsScope.js";
 
 /** Clients send one message at a time; the array form exists for short bursts after a reconnect. */
 const MAX_MESSAGES_PER_FRAME = 50;
 
-export type ClientState = WebSocket & {
+export type ClientState = WebSocket & AccessScope & {
   clientId: string;
   roomId: string;
   userId: string | null;
@@ -28,9 +28,9 @@ export type ClientState = WebSocket & {
   displayColor: string;
   currentBranch: string;
   currentHeadSha: string | null;
-  shareScope: "ROOM" | "BRANCH" | "COMMIT" | null;
-  allowedBranches: string[] | null;
-  allowedCommitSha: string | null;
+  /** The share link the client joined through, and when it ends. */
+  linkId: string | null;
+  accessExpiresAt: Date | null;
   _userId?: string | null;
   _ip: string;
   _cookieHeader?: string | undefined;
@@ -70,36 +70,70 @@ export function createWsConnectionHandler(deps: ConnectionHandlerDeps) {
   };
 }
 
-async function authorizeClient(client: ClientState, roomId: string): Promise<RoomAccessResult> {
+/** Counts the checks of whole rooms, so that somebody who joins during one is checked again. */
+let roomChecks = 0;
+
+function accessOf(client: ClientState, roomId: string): Promise<RoomAccess> {
   const cookies = parseCookies(client._cookieHeader);
-  // P093 – checked once up front; a valid unlock cookie grants access to a
-  // password-protected room the same as if the password had just been
-  // entered (checkRoomAccess still separately verifies isPublic/membership
-  // for the room's normal access rules on top of this).
-  const hasPasswordUnlock = hasValidRoomUnlock(cookies[ROOM_UNLOCK_COOKIE_NAME], roomId);
-  let access: RoomAccessResult = await checkRoomAccess(roomId, client.userId, hasPasswordUnlock);
-  // P093 – a password-protected room is a hard stop: share-link
-  // cookies grant room/branch/commit-level access, not a password bypass, so
-  // the fallback below does not apply when the reason is
-  // specifically PASSWORD_REQUIRED (it still applies for PRIVATE_ROOM /
-  // NOT_A_MEMBER, unchanged from before P093).
-  if (!access.allowed && access.reason === "PASSWORD_REQUIRED") return access;
-  if (!access.allowed) {
-    const scopeValue = cookies["sketchgit_share_scope"];
-    if (scopeValue) {
-      const payload = verifyScopeCookie(scopeValue);
-      if (payload && payload.roomId === roomId) {
-        const role = mapPermissionToRole(payload.permission);
-        client.shareScope = payload.scope; client.allowedBranches = payload.scope === "BRANCH" ? payload.branches : null; client.allowedCommitSha = payload.scope === "COMMIT" ? payload.commitSha : null;
-        if (payload.scope === "COMMIT") access = { allowed: true, role: "VIEWER" };
-        else {
-          if (client.userId && payload.scope === "ROOM" && payload.permission !== "VIEW") await addRoomMember(roomId, client.userId, role);
-          access = { allowed: true, role };
-        }
-      }
-    }
-  }
+  return resolveAccess(roomId, client.userId, (name) => cookies[name]);
+}
+
+async function authorizeClient(client: ClientState, roomId: string): Promise<RoomAccess> {
+  let checks: number;
+  let access: RoomAccess;
+  do {
+    checks = roomChecks;
+    access = await accessOf(client, roomId);
+  } while (checks !== roomChecks);
+  if (!access.allowed) return access;
+
+  const { role, linkId, expiresAt, shareScope, allowedBranches, allowedCommitSha } = access;
+  Object.assign(client, { role, linkId, accessExpiresAt: expiresAt, shareScope, allowedBranches, allowedCommitSha });
+  if (allowedBranches?.[0]) client.currentBranch = allowedBranches[0];
   return access;
+}
+
+type RecheckDeps = Pick<ConnectionHandlerDeps, "rooms" | "sendTo" | "logger">;
+
+function refuseClient(client: ClientState, reason: string, { sendTo }: Pick<RecheckDeps, "sendTo">): void {
+  sendTo(client, { type: "error", code: "ACCESS_DENIED", reason } as unknown as WsMessage);
+  client.close(1008, "Access denied");
+}
+
+async function recheckClient(client: ClientState, roomId: string, deps: RecheckDeps): Promise<void> {
+  let access: RoomAccess;
+  try {
+    access = await accessOf(client, roomId);
+  } catch (err: unknown) {
+    deps.logger.error({ err, roomId }, "ws: access could not be checked");
+    client.close(1013, "Try again later"); // The client connects again, which checks its access.
+    return;
+  }
+  if (!access.allowed) {
+    refuseClient(client, access.reason, deps);
+  } else if (access.linkId !== client.linkId) {
+    client.close(1012, "Access changed"); // It connects again and gets the part of the room it may see now.
+  } else if (access.role !== client.role) {
+    client.role = access.role;
+    deps.sendTo(client, { type: "role-update", role: access.role } as unknown as WsMessage);
+  }
+}
+
+/** Check again who may be in the room, after its settings or share links have changed. */
+export async function recheckRoom(roomId: string, deps: RecheckDeps): Promise<void> {
+  roomChecks++;
+  const clients = [...(deps.rooms.get(roomId)?.values() ?? [])];
+  await Promise.all(clients.map((client) => recheckClient(client, roomId, deps)));
+}
+
+/** Check the guests again whose share link has expired by now. */
+export async function recheckExpired(deps: RecheckDeps): Promise<void> {
+  const now = new Date();
+  const checks = [...deps.rooms].flatMap(([roomId, clients]) =>
+    [...clients.values()]
+      .filter(({ accessExpiresAt }) => accessExpiresAt && accessExpiresAt <= now)
+      .map((client) => recheckClient(client, roomId, deps)));
+  await Promise.all(checks);
 }
 
 const wsTracer = trace.getTracer("sketchgit-ws");
@@ -138,15 +172,13 @@ async function processConnection(client: ClientState, reqUrl: URL, deps: Connect
 
   client.clientId = clientId; client.roomId = roomId; client.userId = client._userId ?? null;
   client.displayName = safeName(reqUrl.searchParams.get("name")); client.displayColor = safeColor(reqUrl.searchParams.get("color"));
-  client.currentBranch = 'main'; client.currentHeadSha = null; client.shareScope = null; client.allowedBranches = null; client.allowedCommitSha = null;
+  client.currentBranch = 'main'; client.currentHeadSha = null;
 
   const access = await authorizeClient(client, roomId);
   if (!access.allowed) {
     logger.warn({ roomId, userId: client.userId, reason: access.reason }, "ws: access denied");
-    deps.sendTo(client, { type: "error", code: "ACCESS_DENIED", reason: access.reason } as unknown as WsMessage);
-    client.close(1008, "Access denied"); return;
+    refuseClient(client, access.reason, deps); return;
   }
-  client.role = access.role as ClientRole;
   // The client may have gone while its access was checked; "close" has fired by then.
   if (client.readyState === WebSocket.CLOSING || client.readyState === WebSocket.CLOSED) return;
 
@@ -167,8 +199,10 @@ async function welcomeClient(client: ClientState, roomId: string, clientId: stri
   deps.sendTo(client, { type: "welcome", roomId, clientId, role: client.role } as unknown as WsMessage);
   deps.schedulePushPresence(roomId);
 
-  let snapshot: RoomSnapshot | undefined | null = deps.roomCache.get(roomId);
-  if (!snapshot) { snapshot = await deps.dbLoadSnapshot(roomId, deps.prismaRead, deps.logger); if (snapshot) deps.roomCache.set(roomId, snapshot); }
+  // The cache holds the latest commits of the whole room, which need not include those of a shared branch.
+  const shas = await getVisibleShas(roomId, client);
+  let snapshot: RoomSnapshot | undefined | null = shas ? await loadRoomSnapshot(roomId, { shas }) : deps.roomCache.get(roomId);
+  if (!snapshot && !shas) { snapshot = await deps.dbLoadSnapshot(roomId, deps.prismaRead, deps.logger); if (snapshot) deps.roomCache.set(roomId, snapshot); }
   if (snapshot) {
     const { commits, branches, HEAD, detached } = scopeSnapshot(client, snapshot);
     deps.sendTo(client, { type: "fullsync", targetId: clientId, commits, branches, HEAD, detached } as unknown as WsMessage);

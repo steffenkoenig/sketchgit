@@ -16,11 +16,11 @@ import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { auth } from "@/lib/auth";
 import { getAuthSession } from "@/lib/authTypes";
 import {
-  getRoomPublicFlag,
   getRoomSubscription,
   upsertRoomSubscription,
   deleteRoomSubscription,
 } from "@/lib/db/roomRepository";
+import { accessRoom } from "@/lib/server/requestAccess";
 
 const SubscribeRequestSchema = z.object({
   frequency: z.enum(["HOURLY", "DAILY"]),
@@ -53,11 +53,10 @@ export async function POST(
     return apiError(ApiErrorCode.VALIDATION_ERROR, "Your account has no email address to send digests to.", 422);
   }
 
-  const { roomId } = await params;
-  const room = await getRoomPublicFlag(roomId);
-  if (!room) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
+  const access = await accessRoom(req, (await params).roomId, { needs: "read" });
+  if (access.refusal) return access.refusal;
+  if (access.linkId) return apiError(ApiErrorCode.FORBIDDEN, "Updates are for members of the room", 403);
+  const { roomId } = access;
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {

@@ -9,13 +9,9 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
-import { getAuthSession } from "@/lib/authTypes";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import {
-  resolveRoomId,
-  checkRoomAccess,
   createShareLink,
   listShareLinks,
   revokeAllShareLinks,
@@ -25,6 +21,8 @@ import {
   generateShareLinkToken,
   signShareLinkToken,
 } from "@/lib/server/shareLinkTokens";
+import { accessRoom } from "@/lib/server/requestAccess";
+import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
 
 // Max 50 branches per link — prevents oversized payloads; a link granting
 // access to all 50+ branches of a large repo should use ROOM scope instead.
@@ -65,11 +63,9 @@ export async function POST(
 ) {
   const { roomId: roomIdOrSlug } = await params;
 
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {
@@ -79,17 +75,6 @@ export async function POST(
   if (!v.success) return v.response;
   const { label, scope, branches, commitSha, permission, expiresInHours, maxUses } = v.data;
 
-  // Resolve slug → canonical room ID
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  // Only room OWNER can create share links
-  const access = await checkRoomAccess(roomId, authSession.user.id);
-  if (!access.allowed || access.role !== "OWNER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Only the room owner can create share links", 403);
-  }
 
   // Scope-specific validation
   if (scope === "BRANCH" && branches.length === 0) {
@@ -127,7 +112,7 @@ export async function POST(
   const { id } = await createShareLink({
     token,
     roomId,
-    createdBy: authSession.user.id,
+    createdBy: access.userId,
     label,
     scope: scope as "ROOM" | "BRANCH" | "COMMIT",
     branches: scope === "BRANCH" ? branches : [],
@@ -161,26 +146,15 @@ export async function POST(
  * Only the room OWNER may list links.
  */
 export async function GET(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
   const { roomId: roomIdOrSlug } = await params;
 
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  const access = await checkRoomAccess(roomId, authSession.user.id);
-  if (!access.allowed || access.role !== "OWNER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Only the room owner can list share links", 403);
-  }
 
   const links = await listShareLinks(roomId);
   return NextResponse.json({ links });
@@ -193,27 +167,18 @@ export async function GET(
  * Returns: { revoked: number }
  */
 export async function DELETE(
-  _req: NextRequest,
+  req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
   const { roomId: roomIdOrSlug } = await params;
 
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  const access = await checkRoomAccess(roomId, authSession.user.id);
-  if (!access.allowed || access.role !== "OWNER") {
-    return apiError(ApiErrorCode.FORBIDDEN, "Only the room owner can revoke share links", 403);
-  }
 
   const count = await revokeAllShareLinks(roomId);
+  // Guests of a revoked link leave at once.
+  broadcastToRoom(roomId, { type: "access-changed" });
   return NextResponse.json({ revoked: count });
 }

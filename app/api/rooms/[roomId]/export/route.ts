@@ -13,24 +13,21 @@ import { NextRequest, NextResponse } from "next/server";
 import type { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { immutableHeaders, mutableHeaders } from "@/lib/api/cacheHeaders";
-import { auth } from "@/lib/auth";
-import { getAuthSession } from "@/lib/authTypes";
+import { revalidatedHeaders, mutableHeaders } from "@/lib/api/cacheHeaders";
 import {
-  resolveRoomId,
-  getRoomPublicFlag,
-  getRoomMembership,
-  getRoomPasswordHash,
   getCommitShaInRoom,
+  getBranchHeads,
   getRoomHeadSha,
   resolveCommitCanvas,
 } from "@/lib/db/roomRepository";
 import { ExportQuerySchema, ExportBodySchema } from "@/lib/api/exportSchema";
-import { hasValidRoomUnlock, ROOM_UNLOCK_COOKIE_NAME } from "@/lib/server/roomPasswordCookie";
 import { migrateCanvasJson } from "@/lib/sketchgit/git/canvasSchemaMigrations";
 import { SchemaVersionTooNewError } from "@/lib/sketchgit/git/canvasSchemaVersion";
 import { CanvasNotRenderableError, MAX_EXPORT_JSON_LENGTH } from "@/lib/export/renderableCanvas";
 import { RenderQueueFullError } from "@/lib/export/renderQueue";
+import { getVisibleShas } from "@/lib/db/visibleCommits";
+import type { AccessScope } from "@/lib/server/roomAccess";
+import { accessRoom } from "@/lib/server/requestAccess";
 
 // Re-export schemas so that lib/api/openapi.ts can import them without
 // transitively pulling in canvasRenderer (→ fabric/node → jsdom/canvas native
@@ -102,6 +99,14 @@ async function readBody(req: NextRequest, maxBytes: number): Promise<string | nu
   }
 }
 
+/** The commit to export when the request names none. */
+async function getHeadSha(roomId: string, access: AccessScope): Promise<string | null> {
+  if (access.shareScope === "COMMIT") return access.allowedCommitSha;
+  if (access.shareScope !== "BRANCH") return getRoomHeadSha(roomId);
+  const heads = await getBranchHeads(roomId);
+  return access.allowedBranches?.map((name) => heads[name]).find(Boolean) ?? null;
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
@@ -113,46 +118,16 @@ export async function GET(
 
   const { format, sha: reqSha, theme } = v.data;
 
-  // Resolve slug or canonical room ID → canonical ID.
-  const roomId = await resolveRoomId(roomIdOrSlug);
-  if (!roomId) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  // Access control: private rooms require authenticated membership.
-  const room = await getRoomPublicFlag(roomId);
-  if (!room) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-  const session = await auth();
-  const authSession = getAuthSession(session);
-
-  // P093 — password protection gates export too (it's a canvas-data read),
-  // regardless of isPublic, unless the requester is the room owner.
-  const passwordMeta = await getRoomPasswordHash(roomId);
-  const isOwner = authSession?.user.id != null && authSession.user.id === passwordMeta?.ownerId;
-  if (passwordMeta?.passwordHash && !isOwner) {
-    const hasUnlock = hasValidRoomUnlock(req.cookies.get(ROOM_UNLOCK_COOKIE_NAME)?.value, roomId);
-    if (!hasUnlock) {
-      return apiError(ApiErrorCode.ROOM_PASSWORD_REQUIRED, "This room requires a password", 401);
-    }
-  }
-
-  if (!room.isPublic && !isOwner) {
-    if (!authSession) {
-      return apiError(ApiErrorCode.UNAUTHENTICATED, "Authentication required", 401);
-    }
-    const membership = await getRoomMembership(roomId, authSession.user.id);
-    if (!membership) {
-      return apiError(ApiErrorCode.FORBIDDEN, "Forbidden", 403);
-    }
-  }
+  const access = await accessRoom(req, roomIdOrSlug, { needs: "read" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
+  const shas = await getVisibleShas(roomId, access);
 
   // Resolve target commit SHA
   let targetSha: string;
   if (reqSha) {
     const sha = await getCommitShaInRoom(reqSha, roomId);
-    if (!sha) {
+    if (!sha || (shas && !shas.has(sha))) {
       return apiError(ApiErrorCode.NOT_FOUND, "Commit not found", 404);
     }
     targetSha = sha;
@@ -162,10 +137,10 @@ export async function GET(
     // the browser stores them alongside the cached body.
     const ifNoneMatch = req.headers.get("if-none-match");
     if (ifNoneMatch === `"${reqSha}"`) {
-      return new NextResponse(null, { status: 304, headers: immutableHeaders(reqSha) });
+      return new NextResponse(null, { status: 304, headers: revalidatedHeaders(reqSha) });
     }
   } else {
-    const headSha = await getRoomHeadSha(roomId);
+    const headSha = await getHeadSha(roomId, access);
     if (!headSha) {
       return apiError(ApiErrorCode.CANVAS_NOT_FOUND, "Room not found or has no commits", 404);
     }
@@ -177,9 +152,9 @@ export async function GET(
     return apiError(ApiErrorCode.CANVAS_NOT_FOUND, "Failed to resolve canvas state", 404);
   }
 
-  // P070 – SHA-addressed exports are immutable; use long-lived cache headers.
+  // P070 – SHA-addressed exports never change; the browser keeps them.
   // HEAD exports (no sha) must not be cached as the canvas can change at any time.
-  return exportResponse(canvasJson, { format, theme, roomId }, reqSha ? immutableHeaders(reqSha) : mutableHeaders());
+  return exportResponse(canvasJson, { format, theme, roomId }, reqSha ? revalidatedHeaders(reqSha) : mutableHeaders());
 }
 
 /**

@@ -75,7 +75,7 @@ describe('wsRoomBroadcaster', () => {
       const updates: WsClientStateUpdate = { displayName: 'Test User', currentBranch: 'main' };
       updateWsClientState('room1', 'client1', updates);
 
-      expect(mockHandlers.updateClient).toHaveBeenCalledWith('room1', 'client1', updates);
+      expect(mockHandlers.updateClient).toHaveBeenCalledWith('room1', 'client1', updates, null);
     });
 
     it('delegates schedulePresenceBroadcast to the schedulePresence handler', () => {
