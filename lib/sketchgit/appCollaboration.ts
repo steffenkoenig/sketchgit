@@ -1,3 +1,4 @@
+import { ACCESS_DENIED, ROOM_JOINED } from './accessEvents';
 import { CollaborationManager } from './realtime/collaborationManager';
 import { WsClient } from './realtime/wsClient';
 import { GitModel } from './git/gitModel';
@@ -143,6 +144,7 @@ export function setupCollaborationManager(
     onRoomJoined: (roomId) => {
       savePreferences({ lastRoomId: roomId });
       document.dispatchEvent(new CustomEvent(COMMENTS_CHANGED));
+      document.dispatchEvent(new CustomEvent(ROOM_JOINED));
     },
     // P091 – VIEWER role gets a visibly read-only canvas: drawing tools are
     // dimmed and unclickable, and a persistent badge explains why. This is
@@ -167,12 +169,13 @@ export function setupCollaborationManager(
     // P092 – re-check offline queue depth whenever it changes (action
     // queued, synced, or drain completes).
     onOfflineQueueChanged: () => void updateOfflineBadge(collab.currentRoomId),
-    // P093 – surface a password prompt when the room requires one. Other
-    // denial reasons (PRIVATE_ROOM, NOT_A_MEMBER) aren't actionable from a
-    // prompt the same way, so they're left to the existing "connection
-    // lost" UX rather than a bespoke dialog per reason.
+    // P093 – surface a password prompt when the room requires one. For a
+    // private room the page says that it is private and what to do.
     onAccessDenied: (reason, roomId) => {
-      if (reason !== 'PASSWORD_REQUIRED') return;
+      if (reason !== 'PASSWORD_REQUIRED') {
+        document.dispatchEvent(new CustomEvent(ACCESS_DENIED, { detail: { reason } }));
+        return;
+      }
       document.dispatchEvent(
         new CustomEvent('sketchgit:roomPasswordRequired', { detail: { roomId } }),
       );

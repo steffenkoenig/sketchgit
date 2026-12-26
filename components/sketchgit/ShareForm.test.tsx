@@ -7,14 +7,14 @@ import type { SharePermission, ShareScope } from "./shareModalTypes";
 
 vi.mock("next-intl", () => ({ useTranslations: () => (key: string) => key }));
 
-const show = (scope: ShareScope, permission: SharePermission) => {
+const show = (scope: ShareScope, permission: SharePermission, isPublicRoom = true) => {
   const set = vi.fn();
   render(
     <ShareForm
       label="" setLabel={set} scope={scope} setScope={set} branches="" setBranches={set}
       commitSha="" setCommitSha={set} permission={permission} setPermission={set}
       expiresInHours="" setExpiresInHours={set} maxUses="" setMaxUses={set}
-      prefilledCommitSha={null} createError={null}
+      prefilledCommitSha={null} createError={null} isPublicRoom={isPublicRoom}
     />,
   );
   return screen.queryByRole("note")?.textContent;
@@ -29,4 +29,6 @@ describe("ShareForm", () => {
   );
 
   it("says nothing for a link without limits", () => expect(show("ROOM", "WRITE")).toBeUndefined());
+
+  it("says nothing in a private room, where the limits apply", () => expect(show("ROOM", "VIEW", false)).toBeUndefined());
 });

@@ -35,6 +35,7 @@ import { PropertiesPanel } from "./sketchgit/PropertiesPanel";
 import { ContextMenu } from "./sketchgit/ContextMenu";
 import { ShareModal } from "./sketchgit/ShareModal";
 import { MembersModal } from "./sketchgit/MembersModal";
+import { AccessNotice } from "./sketchgit/AccessNotice";
 import { RoomPasswordModal } from "./sketchgit/RoomPasswordModal";
 import { RoomSettingsModal } from "./sketchgit/RoomSettingsModal";
 import { ShapeLibraryModal } from "./sketchgit/ShapeLibraryModal";
@@ -380,6 +381,8 @@ export default function SketchGitApp() {
         roomId={shareRoomId}
         prefilledCommitSha={shareCommitSha}
       />
+
+      <AccessNotice />
 
       {/* P091: Room members/roles modal – opened from topbar */}
       <MembersModal

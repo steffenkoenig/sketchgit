@@ -5,6 +5,7 @@ import { useShareModal } from "./useShareModal";
 import { ShareForm } from "./ShareForm";
 import { NewLinkDisplay } from "./NewLinkDisplay";
 import { LinkList } from "./LinkList";
+import { useRoomInfo } from "./useRoomInfo";
 
 type ShareModalState = ReturnType<typeof useShareModal>;
 
@@ -51,10 +52,12 @@ function ModalActions({
 function ShareModalBody({
   state,
   prefilledCommitSha,
+  isPublicRoom,
   onClose,
   t,
 }: {
   state: ShareModalState;
+  isPublicRoom: boolean;
   prefilledCommitSha: string | null;
   onClose: () => void;
   t: TFunction;
@@ -79,6 +82,7 @@ function ShareModalBody({
         setMaxUses={state.setMaxUses}
         prefilledCommitSha={prefilledCommitSha}
         createError={state.createError}
+        isPublicRoom={isPublicRoom}
       />
       <NewLinkDisplay
         newLinkUrl={state.newLinkUrl}
@@ -105,6 +109,7 @@ export function ShareModal({
 }: ShareModalProps) {
   const t = useTranslations();
   const state = useShareModal({ isOpen, roomId, prefilledCommitSha });
+  const { info } = useRoomInfo(roomId, isOpen);
 
   return (
     <div
@@ -115,6 +120,7 @@ export function ShareModal({
     >
       <ShareModalBody
         state={state}
+        isPublicRoom={typeof info === "object" && info?.isPublic === true}
         prefilledCommitSha={prefilledCommitSha}
         onClose={onClose}
         t={t}

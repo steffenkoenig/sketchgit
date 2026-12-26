@@ -11,6 +11,7 @@ type ShareFormProps = {
   expiresInHours: string; setExpiresInHours: (expiresInHours: string) => void;
   maxUses: string; setMaxUses: (maxUses: string) => void;
   prefilledCommitSha: string | null; createError: string | null;
+  isPublicRoom: boolean;
 };
 
 type ScopeInputsProps = Pick<
@@ -82,7 +83,7 @@ export function ShareForm({
   label, setLabel, scope, setScope, branches, setBranches,
   commitSha, setCommitSha, permission, setPermission,
   expiresInHours, setExpiresInHours, maxUses, setMaxUses,
-  prefilledCommitSha, createError,
+  prefilledCommitSha, createError, isPublicRoom,
 }: ShareFormProps) {
   const t = useTranslations();
 
@@ -100,7 +101,7 @@ export function ShareForm({
         prefilledCommitSha={prefilledCommitSha} t={t}
       />
 
-      {(scope !== "ROOM" || permission === "VIEW") && (
+      {isPublicRoom && (scope !== "ROOM" || permission === "VIEW") && (
         <p className="info-box" role="note">{t("modal.share.publicRoomNote")}</p>
       )}
 

@@ -157,7 +157,7 @@
       "branchesPlaceholder": "e.g. main, feature/x",
       "commitSha": "Commit SHA",
       "commitShaPlaceholder": "64-character commit SHA",
-      "publicRoomNote": "In a public room, everyone who has the room's address can see and edit everything, and this link leads to that address. Limits to viewing, to branches or to a commit apply only in private rooms.",
+      "publicRoomNote": "This room is public: everyone who has its address can see and edit everything, and this link leads to that address. For limits to viewing, to branches or to a commit to apply, make the room private in the room settings.",
       "permission": "Permission",
       "permView": "View (read-only)",
       "permWrite": "Write (draw & commit)",
@@ -178,6 +178,28 @@
       "uses": "uses",
       "noLinks": "No active share links yet."
     },
+    "visibility": {
+      "title": "Who can open this room",
+      "loading": "Loading…",
+      "save": "Save",
+      "public": {
+        "label": "Anyone with the address",
+        "effect": "Everyone who has the address can see and edit everything, also without an account."
+      },
+      "private": {
+        "label": "Private",
+        "effect": "Only members and people with a share link can open the room, and a share link gives no more than it says. Everyone else in the room is disconnected at once. They keep what they have already seen."
+      },
+      "saved": {
+        "public": "The room is open to anyone with the address.",
+        "private": "The room is private now."
+      },
+      "failed": "The setting could not be loaded or saved. Please try again.",
+      "missing": "You can choose this after the first commit in this room.",
+      "noOwner": "Anyone with the address can edit this room. It cannot be made private because it has no owner: it was created without signing in, or the owner deleted the account. Create a new room while signed in to have a private one.",
+      "ownerOnlyPublic": "Anyone with the address can edit this room. Only its owner can change that.",
+      "ownerOnlyPrivate": "This room is private: only members and people with a share link can open it. Only its owner can change that."
+    },
     "members": {
       "title": "Room Members",
       "loading": "Loading members\u2026",
@@ -185,6 +207,11 @@
       "roleFor": "Role for {name}",
       "close": "Close"
     }
+  },
+  "accessNotice": {
+    "title": "This room is private",
+    "text": "Only members and people with a share link can open it. You do not see changes by others, and yours are not saved. Ask the owner of the room for a share link.",
+    "signIn": "Sign in if you are a member"
   },
   "collab": {
     "title": "\u27f3 Live Collaboration",

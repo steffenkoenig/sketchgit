@@ -47,6 +47,11 @@ export interface PollingOptions {
   onDenied?: (reason: string) => void;
 }
 
+/** The reasons as the socket names them. */
+const DENIAL_REASONS: Record<string, string> = {
+  ROOM_PASSWORD_REQUIRED: 'PASSWORD_REQUIRED', UNAUTHENTICATED: 'PRIVATE_ROOM',
+};
+
 /** Answer of a request: the data, or null when there is nothing (new). */
 type Answer<T> = T | null;
 
@@ -173,7 +178,7 @@ export class PollingFallback {
     if (res.status === 401 || res.status === 403) {
       this.stop();
       const body = (await res.json().catch(() => null)) as { code?: string } | null;
-      this.options.onDenied?.(body?.code === 'ROOM_PASSWORD_REQUIRED' ? 'PASSWORD_REQUIRED' : 'FORBIDDEN');
+      this.options.onDenied?.(DENIAL_REASONS[body?.code ?? ''] ?? 'NOT_A_MEMBER');
     }
     return null;
   }
