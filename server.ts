@@ -27,7 +27,7 @@ import pino from "pino";
 import { validateEnv } from "./lib/env.js";
 import type { WsMessage } from "./lib/sketchgit/types.js";
 import { createRoomSnapshotCache } from "./lib/cache/roomSnapshotCache.js";
-import { pruneInactiveRooms, type ClientRole } from "./lib/db/roomRepository.js";
+import { ensureRoom, pruneInactiveRooms, type ClientRole } from "./lib/db/roomRepository.js";
 import { runDigestJob } from "./lib/server/digestJob.js";
 import { wrapWithReadFallback } from "./lib/db/prisma.js";
 import { checkDbHealth } from "./lib/db/health.js";
@@ -528,11 +528,7 @@ export async function resolveUserId(req: IncomingMessage): Promise<string | null
 
 async function dbEnsureRoom(roomId: string, ownerId: string | null): Promise<void> {
   try {
-    await prisma.room.upsert({
-      where: { id: roomId },
-      create: { id: roomId, ownerId: ownerId ?? null },
-      update: {},
-    });
+    await ensureRoom(roomId, ownerId);
   } catch (err) {
     logger.error({ roomId, err }, "db.ensureRoom failed");
   }

@@ -624,7 +624,10 @@ describe('checkRoomAccess (P034)', () => {
 });
 
 describe('listRoomMembers (P091)', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mock.roomFindUnique.mockResolvedValue({ ownerId: null });
+  });
 
   it('maps memberships to summaries, newest-joined first', async () => {
     mock.membershipFindMany.mockResolvedValue([
@@ -635,13 +638,16 @@ describe('listRoomMembers (P091)', () => {
       expect.objectContaining({ where: { roomId: 'room_1' }, orderBy: { joinedAt: 'desc' } }),
     );
     expect(result).toEqual([
-      { userId: 'usr_1', role: 'OWNER', joinedAt: new Date('2026-01-02'), name: 'Alice', email: 'alice@example.com' },
+      { userId: 'usr_1', role: 'OWNER', joinedAt: new Date('2026-01-02'), name: 'Alice', email: 'alice@example.com', isCreator: false },
     ]);
   });
 });
 
 describe('setRoomMemberRole (P091)', () => {
-  beforeEach(() => vi.clearAllMocks());
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mock.roomFindUnique.mockResolvedValue({ ownerId: null });
+  });
 
   it('returns NOT_A_MEMBER when the user has no membership', async () => {
     mock.membershipFindUnique.mockResolvedValue(null);
@@ -694,7 +700,8 @@ describe('setRoomMemberRole (P091)', () => {
       ownerId: 'someone_else',
       isOwner: true,
     });
-    expect(mock.roomFindUnique).toHaveBeenCalledTimes(2);
+    // Once more by setRoomMemberRole itself, to see who created the room.
+    expect(mock.roomFindUnique).toHaveBeenCalledTimes(3);
   });
 });
 
@@ -924,6 +931,28 @@ describe('resolveRoomId caching', () => {
     expect(await resolveRoomId('ghost-slug')).toBeNull();
 
     expect(mock.roomFindFirst).toHaveBeenCalledTimes(1);
+  });
+
+  it('looks again after a few seconds, as another process may have created the room', async () => {
+    const start = performance.now();
+    const now = vi.spyOn(performance, 'now').mockReturnValue(start);
+    try {
+      mock.roomFindFirst.mockResolvedValue(null);
+      mock.roomFindUnique.mockResolvedValue(null);
+      expect(await resolveRoomId('late-room')).toBeNull();
+      expect(await getRoomOwnership('late-room', 'usr_1')).toBeNull();
+
+      mock.roomFindFirst.mockResolvedValue({ id: 'late-room' });
+      mock.roomFindUnique.mockResolvedValue({ ownerId: 'usr_1', memberships: [] });
+      now.mockReturnValue(start + 6_000);
+      // The cache itself remembers the time for a millisecond.
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      expect(await resolveRoomId('late-room')).toBe('late-room');
+      expect((await getRoomOwnership('late-room', 'usr_1'))?.isOwner).toBe(true);
+    } finally {
+      now.mockRestore();
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    }
   });
 
   it('invalidates the old slug, the new slug, and the room id when updateRoomSlug renames a room', async () => {

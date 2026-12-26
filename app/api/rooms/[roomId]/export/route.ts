@@ -138,7 +138,7 @@ export async function GET(
     }
   }
 
-  if (!room.isPublic) {
+  if (!room.isPublic && !isOwner) {
     if (!authSession) {
       return apiError(ApiErrorCode.UNAUTHENTICATED, "Authentication required", 401);
     }

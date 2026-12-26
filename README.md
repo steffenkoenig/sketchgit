@@ -183,7 +183,7 @@ Key endpoints:
 - The server broadcasts presence, cursor positions, draw-delta updates, commits, branch switches, and rollbacks to all room members.
 - New clients receive a full server-authoritative canvas state sync on connect.
 - Live collaboration needs the long-running `server.ts`. Serverless platforms such as Vercel cannot run it: `/ws` answers 503 there and clients fall back to polling.
-- Clients that join through a branch or commit share link receive only that branch or commit.
+- Clients that join through a branch or commit share link receive only that branch or commit. This applies to private rooms; in a public room everyone who has the address can see and edit everything.
 - Messages are batched via `queueMicrotask` to reduce WebSocket frame overhead.
 - Per-message zlib compression is enabled for payloads above 1 KB (configurable via `WS_COMPRESSION_THRESHOLD`).
 - Room capacity is enforced server-side (`MAX_CLIENTS_PER_ROOM`, default 50).
