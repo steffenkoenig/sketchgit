@@ -10,15 +10,32 @@
  * to the contextual PropertiesPanel which appears when a tool or shape is selected.
  */
 
-import React from "react";
+import React, { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import type { SketchGitCall } from "@/components/sketchgit/types";
+import { showToast } from "@/lib/sketchgit/ui/toast";
+import type { DrawingFileMessage } from "@/lib/sketchgit/canvas/insertDrawing";
+
+/** Shows what became of saving or inserting a drawing file, which happens outside React. */
+function useDrawingFileMessages() {
+  const t = useTranslations("drawingFile");
+  useEffect(() => {
+    const show = (event: Event) => {
+      const { key, isError, count } = (event as CustomEvent<DrawingFileMessage>).detail;
+      showToast(t(key, { count: count ?? 0 }), isError);
+    };
+    // The same name as DRAWING_FILE_EVENT; importing it would load the canvas library here.
+    document.addEventListener("sketchgit:drawingFile", show);
+    return () => document.removeEventListener("sketchgit:drawingFile", show);
+  }, [t]);
+}
 
 type LeftToolbarProps = {
   call: SketchGitCall;
 };
 
 export const LeftToolbar = React.memo(function LeftToolbar({ call }: LeftToolbarProps) {
+  useDrawingFileMessages();
   const t = useTranslations("toolbar");
   return (
     <div
@@ -64,6 +81,10 @@ export const LeftToolbar = React.memo(function LeftToolbar({ call }: LeftToolbar
       <button className="tbtn" id="timage" onClick={() => call("insertImage")} aria-label={t("insertImage")}>
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
         <span className="tt" aria-hidden="true">{t("insertImage")}</span>
+      </button>
+      <button className="tbtn" id="tfile" onClick={() => call("insertDrawing")} aria-label={t("insertFile")}>
+        <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8z"/><polyline points="14 3 14 8 19 8"/><path d="M12 11v6M9 14h6"/></svg>
+        <span className="tt" aria-hidden="true">{t("insertFile")}</span>
       </button>
       <div className="tsep" role="separator"></div>
       <button className="tbtn" id="teraser" onClick={() => call("setTool", "eraser")} aria-label="Eraser tool (X)" aria-pressed="false">

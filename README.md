@@ -21,6 +21,7 @@ It combines freeform sketching with version control concepts such as commits, br
 - Collaborate live with multiple users: presence indicators, live cursor tracking, real-time draw-delta sync, and server-authoritative full-state sync on connect.
 - Invite collaborators via single-use signed invitation tokens.
 - Export the current canvas as PNG, SVG, or PDF.
+- Save a drawing as a file and insert it into another one (also simple Excalidraw files), from the toolbar or by dropping it on the canvas.
 - Undo and redo drawing actions (Ctrl+Z / Ctrl+Y), broadcast to collaborators.
 - Soft-lock individual objects to prevent concurrent edits by other users.
 - Follow a presenter's viewport in real time (presenter follow mode).

@@ -31,6 +31,7 @@ import type { TPointerEventInfo, XY, TMat2D } from 'fabric';
 
 import { ensureObjId } from '../git/objectIdTracker';
 import { showToast } from '../ui/toast';
+import { chooseDrawingFile, insertDrawingFile, isDrawingFile } from './insertDrawing';
 import {
   acceptDrops, chooseImages, fitInto, ImageError, MAX_DRAWING_LENGTH, MAX_IMAGES_AT_ONCE, shrinkImage,
 } from './images';
@@ -289,7 +290,12 @@ export class CanvasEngine {
     window.addEventListener('resize', this.boundResize);
     window.addEventListener('keydown', this.boundKeydown);
     this.stopClipboard = listenToClipboard(this);
-    this.stopDrops = acceptDrops(wrap, (images, e) => void this.insertImages(images, this.canvas?.getScenePoint(e)));
+    this.stopDrops = acceptDrops(wrap, (images, e, others) => {
+      const at = this.canvas?.getScenePoint(e);
+      void this.insertImages(images, at);
+      const drawing = others.find(isDrawingFile);
+      if (drawing) void insertDrawingFile(this, drawing, at);
+    });
 
     // P085 – Pinch-to-zoom: attach touch listeners on the canvas wrapper so
     // that a two-finger pinch gesture zooms the Fabric.js canvas.  Fabric.js v7
@@ -1973,6 +1979,11 @@ export class CanvasEngine {
 
   async chooseAndInsertImages(): Promise<void> {
     await this.insertImages(await chooseImages());
+  }
+
+  async chooseAndInsertDrawing(): Promise<void> {
+    const file = await chooseDrawingFile();
+    if (file) await insertDrawingFile(this, file);
   }
 
   selectAll(): void {

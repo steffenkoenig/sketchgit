@@ -89,7 +89,7 @@ describe('acceptDrops', () => {
     expect(fire('drop', ['text/plain'])).toBe(false);
     expect(onDrop).not.toHaveBeenCalled();
     expect(fire('drop', ['Files'], [text, png])).toBe(true);
-    expect(onDrop).toHaveBeenCalledExactlyOnceWith([png], expect.anything());
+    expect(onDrop).toHaveBeenCalledExactlyOnceWith([png], expect.anything(), [text]);
     stop();
     expect(fire('drop', ['Files'], [png])).toBe(false);
   });
