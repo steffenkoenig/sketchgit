@@ -70,6 +70,7 @@
     "mermaidRender": "Render Diagram",
     "linkPlaceholder": "https://\u2026",
     "groupingAndAlignment": "Grouping & Alignment",
+    "drawingTools": "Drawing tools",
     "insertImage": "Insert picture",
     "view": "View",
     "zoomToFit": "Show the whole drawing (Shift+1)",
@@ -441,7 +442,7 @@
     "locked": "Too many attempts. Please try again in a few minutes.",
     "networkError": "Network error. Please try again."
   },
-  "drawingFile": {
+  "insertNotices": {
     "saved": "✓ Saved as a file",
     "inserted": "✓ Inserted from the file",
     "insertedSkipped": "✓ Inserted. {count, plural, one {# element was} other {# elements were}} skipped.",
@@ -450,6 +451,11 @@
     "tooBig": "⚠ This file is too large.",
     "tooMany": "⚠ This file has too many objects.",
     "empty": "⚠ There is nothing to take over here.",
-    "full": "⚠ There is no room for this file in the drawing."
+    "full": "⚠ There is no room for this file in the drawing.",
+    "onlyFirstPictures": "⚠ Only the first {count} pictures are inserted.",
+    "pictureUnreadable": "⚠ This picture could not be read.",
+    "pictureTooLarge": "⚠ This picture is too large.",
+    "pictureNoRoom": "⚠ There is no room for another picture in this drawing.",
+    "pictureFailed": "⚠ This picture could not be inserted."
   }
 }

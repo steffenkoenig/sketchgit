@@ -30,7 +30,7 @@ import {
 import type { TPointerEventInfo, XY, TMat2D } from 'fabric';
 
 import { ensureObjId } from '../git/objectIdTracker';
-import { showToast } from '../ui/toast';
+import { notify } from './notices';
 import { chooseDrawingFile, insertDrawingFile, isDrawingFile } from './insertDrawing';
 import {
   acceptDrops, chooseImages, fitInto, ImageError, MAX_DRAWING_LENGTH, MAX_IMAGES_AT_ONCE, shrinkImage,
@@ -1939,7 +1939,7 @@ export class CanvasEngine {
   async insertImages(files: File[], at?: XY): Promise<void> {
     if (isViewer() || files.length === 0) return;
     if (files.length > MAX_IMAGES_AT_ONCE) {
-      showToast(`⚠ Only the first ${MAX_IMAGES_AT_ONCE} pictures are inserted.`, true);
+      notify('onlyFirstPictures', true, MAX_IMAGES_AT_ONCE);
     }
     const view = this.getView();
     const center = at ?? { x: view.left + view.width / 2, y: view.top + view.height / 2 };
@@ -1952,7 +1952,7 @@ export class CanvasEngine {
         if (!this.canvas) return;
         // Checked last, because other pictures may have been added in the meantime.
         if (this.getCanvasData().length + src.length > MAX_DRAWING_LENGTH) {
-          throw new ImageError('There is no room for another picture in this drawing.');
+          throw new ImageError('pictureNoRoom');
         }
         const size = fitInto(image.width, image.height, Math.min(view.width, view.height) * IMAGE_SHARE_OF_VIEW);
         image.scale(size.width / image.width);
@@ -1965,7 +1965,7 @@ export class CanvasEngine {
         added.push(image);
       } catch (err: unknown) {
         logger.warn({ err }, 'insertImages: could not insert a picture');
-        showToast(`⚠ ${err instanceof ImageError ? err.message : 'This picture could not be inserted.'}`, true);
+        notify(err instanceof ImageError ? err.notice : 'pictureFailed', true);
       }
     }
     if (!this.canvas || added.length === 0) return;
@@ -1978,10 +1978,13 @@ export class CanvasEngine {
   }
 
   async chooseAndInsertImages(): Promise<void> {
+    // Pointer events are off for a viewer, but the buttons can still be reached by keyboard.
+    if (isViewer()) return;
     await this.insertImages(await chooseImages());
   }
 
   async chooseAndInsertDrawing(): Promise<void> {
+    if (isViewer()) return;
     const file = await chooseDrawingFile();
     if (file) await insertDrawingFile(this, file);
   }

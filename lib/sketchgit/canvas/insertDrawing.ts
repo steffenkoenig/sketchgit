@@ -6,21 +6,14 @@ import { util, type FabricObject } from 'fabric';
 import { logger } from '../logger';
 import { isViewer } from './clipboardEvents';
 import type { Box, Point } from './copies';
-import { DrawingFileError, MAX_FILE_BYTES, writeDrawingFile, type DrawingFileProblem } from './drawingFile';
+import { DrawingFileError, MAX_FILE_BYTES, writeDrawingFile } from './drawingFile';
 import { parseDrawingFile } from './fileContent';
 import { MAX_DRAWING_LENGTH, shrinkImage } from './images';
 import { isHexColor, isLightBackground } from './canvasBackground';
 import { renderMermaidToDataUrl } from './mermaidRenderer';
+import { notify } from './notices';
 
 type Json = Record<string, unknown>;
-
-/** A message for the user; the toolbar translates it. */
-export const DRAWING_FILE_EVENT = 'sketchgit:drawingFile';
-export interface DrawingFileMessage {
-  key: DrawingFileProblem | 'inserted' | 'insertedSkipped' | 'saved';
-  isError: boolean;
-  count?: number;
-}
 
 export interface DrawingCanvas {
   getCanvasData(): string;
@@ -28,9 +21,6 @@ export interface DrawingCanvas {
   addCopies(objects: Json[], by: Point): Promise<void>;
   zoomToFit(): void;
 }
-
-const say = (key: DrawingFileMessage['key'], isError = false, count?: number) =>
-  document.dispatchEvent(new CustomEvent<DrawingFileMessage>(DRAWING_FILE_EVENT, { detail: { key, isError, count } }));
 
 export const isDrawingFile = (file: File): boolean => /\.(json|excalidraw)$/i.test(file.name);
 
@@ -42,10 +32,10 @@ export function saveDrawingFile(canvasData: string, name: string): void {
     link.click();
     link.remove();
     URL.revokeObjectURL(url);
-    say('saved');
+    notify('saved');
   } catch (err: unknown) {
     logger.warn({ err }, 'saveDrawingFile: could not save');
-    say(err instanceof DrawingFileError ? err.problem : 'broken', true);
+    notify(err instanceof DrawingFileError ? err.problem : 'broken', true);
   }
 }
 
@@ -115,10 +105,10 @@ export async function insertDrawingFile(canvas: DrawingCanvas, file: File, at?: 
   if (isViewer()) return;
   try {
     const skipped = await add(canvas, file, at);
-    say(skipped ? 'insertedSkipped' : 'inserted', false, skipped);
+    notify(skipped ? 'insertedSkipped' : 'inserted', false, skipped);
   } catch (err: unknown) {
     logger.warn({ err }, 'insertDrawingFile: could not insert');
-    say(err instanceof DrawingFileError ? err.problem : 'broken', true);
+    notify(err instanceof DrawingFileError ? err.problem : 'broken', true);
   }
 }
 

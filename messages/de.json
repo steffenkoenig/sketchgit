@@ -70,6 +70,7 @@
     "mermaidRender": "Diagramm rendern",
     "linkPlaceholder": "https://\u2026",
     "groupingAndAlignment": "Gruppierung & Ausrichtung",
+    "drawingTools": "Zeichenwerkzeuge",
     "insertImage": "Bild einfügen",
     "view": "Ansicht",
     "zoomToFit": "Ganze Zeichnung zeigen (Umschalt+1)",
@@ -441,7 +442,7 @@
     "locked": "Zu viele Versuche. Bitte versuchen Sie es in einigen Minuten erneut.",
     "networkError": "Netzwerkfehler. Bitte versuchen Sie es erneut."
   },
-  "drawingFile": {
+  "insertNotices": {
     "saved": "✓ Als Datei gespeichert",
     "inserted": "✓ Aus der Datei eingefügt",
     "insertedSkipped": "✓ Eingefügt. {count, plural, one {# Element wurde} other {# Elemente wurden}} übersprungen.",
@@ -450,6 +451,11 @@
     "tooBig": "⚠ Diese Datei ist zu groß.",
     "tooMany": "⚠ Diese Datei hat zu viele Objekte.",
     "empty": "⚠ Hier gibt es nichts zu übernehmen.",
-    "full": "⚠ In der Zeichnung ist kein Platz für diese Datei."
+    "full": "⚠ In der Zeichnung ist kein Platz für diese Datei.",
+    "onlyFirstPictures": "⚠ Nur die ersten {count} Bilder werden eingefügt.",
+    "pictureUnreadable": "⚠ Dieses Bild konnte nicht gelesen werden.",
+    "pictureTooLarge": "⚠ Dieses Bild ist zu groß.",
+    "pictureNoRoom": "⚠ In der Zeichnung ist kein Platz für ein weiteres Bild.",
+    "pictureFailed": "⚠ Dieses Bild konnte nicht eingefügt werden."
   }
 }
