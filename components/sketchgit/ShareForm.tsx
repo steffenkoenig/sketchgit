@@ -100,6 +100,10 @@ export function ShareForm({
         prefilledCommitSha={prefilledCommitSha} t={t}
       />
 
+      {(scope !== "ROOM" || permission === "VIEW") && (
+        <p className="info-box" role="note">{t("modal.share.publicRoomNote")}</p>
+      )}
+
       <SettingsInputs
         scope={scope} permission={permission} setPermission={setPermission}
         expiresInHours={expiresInHours} setExpiresInHours={setExpiresInHours}

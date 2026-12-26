@@ -157,6 +157,7 @@
       "branchesPlaceholder": "e.g. main, feature/x",
       "commitSha": "Commit SHA",
       "commitShaPlaceholder": "64-character commit SHA",
+      "publicRoomNote": "In a public room, everyone who has the room's address can see and edit everything, and this link leads to that address. Limits to viewing, to branches or to a commit apply only in private rooms.",
       "permission": "Permission",
       "permView": "View (read-only)",
       "permWrite": "Write (draw & commit)",

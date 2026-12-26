@@ -50,6 +50,8 @@ export async function ensureRoom(
     create: { id: roomId, ownerId: ownerId ?? null },
     update: {},
   });
+  // An earlier lookup may have remembered that there is no such room.
+  if (resolveRoomIdCache.get(roomId) === "") resolveRoomIdCache.delete(roomId);
 }
 
 // ─── Commit persistence ───────────────────────────────────────────────────────
@@ -483,7 +485,7 @@ export async function getUserRooms(userId: string): Promise<RoomSummary[]> {
       createdAt: m.room.createdAt,
       updatedAt: m.room.updatedAt,
       commitCount: m.room._count.commits,
-      role: m.role,
+      role: m.room.ownerId === userId ? ("OWNER" as const) : m.role,
     })),
     ...ownedRooms.map((r) => ({
       id: r.id,
@@ -645,6 +647,9 @@ export type RoomAccessResult =
  *   isPublic — a password-protected public room still requires the
  *   password; the proposal is explicit that this holds "regardless of
  *   whether they have the room's URL".
+ * - The room's creator (Room.ownerId) is always its OWNER, whatever a
+ *   membership record says. Rooms created anonymously, or whose creator deleted
+ *   the account, have no ownerId; only OWNER memberships count there.
  * - Room is public → any user (including anonymous) is allowed.
  * - Room is private + unauthenticated user → denied with reason PRIVATE_ROOM.
  * - Room is private + authenticated user → allowed only if a membership record
@@ -668,6 +673,7 @@ export async function checkRoomAccess(
   if (room.passwordHash && !isOwner && !hasPasswordUnlock) {
     return { allowed: false, reason: "PASSWORD_REQUIRED" };
   }
+  if (isOwner) return { allowed: true, role: "OWNER" };
 
   if (room.isPublic) {
     if (!userId) {
@@ -702,6 +708,9 @@ export async function checkRoomAccess(
  * Returns the canonical room ID, or null if no room matches.
  */
 
+/** A room that does not exist yet may be created at any moment, possibly by another process. */
+const NOT_FOUND_TTL_MS = 5_000;
+
 const resolveRoomIdCache = new LRUCache<string, string>({
   max: 1000,
   ttl: 1000 * 60 * 5, // 5 minutes
@@ -721,7 +730,7 @@ export async function resolveRoomId(idOrSlug: string): Promise<string | null> {
   });
 
   const result = room?.id ?? null;
-  resolveRoomIdCache.set(idOrSlug, result ?? "");
+  resolveRoomIdCache.set(idOrSlug, result ?? "", result ? undefined : { ttl: NOT_FOUND_TTL_MS });
   return result;
 }
 
@@ -790,7 +799,7 @@ export async function getRoomOwnership(
     },
   });
   if (!room) {
-    roomOwnershipCache.set(cacheKey, { result: null });
+    roomOwnershipCache.set(cacheKey, { result: null }, { ttl: NOT_FOUND_TTL_MS });
     return null;
   }
   const result: RoomOwnership = {
@@ -1074,22 +1083,39 @@ export interface RoomMemberSummary {
   joinedAt: Date;
   name: string | null;
   email: string | null;
+  /** The room's creator, whose role is always OWNER. */
+  isCreator: boolean;
 }
 
-/** Lists all explicit memberships for a room, most-recently-joined first. */
+/** Lists the room's creator, then all explicit memberships, most-recently-joined first. */
 export async function listRoomMembers(roomId: string): Promise<RoomMemberSummary[]> {
-  const memberships = await prismaRead.roomMembership.findMany({
-    where: { roomId },
-    orderBy: { joinedAt: "desc" },
-    include: { user: { select: { name: true, email: true } } },
-  });
-  return memberships.map((m) => ({
-    userId: m.userId,
-    role: m.role,
-    joinedAt: m.joinedAt,
-    name: m.user.name,
-    email: m.user.email,
-  }));
+  const [room, memberships] = await Promise.all([
+    prismaRead.room.findUnique({
+      where: { id: roomId },
+      select: { ownerId: true, createdAt: true, owner: { select: { name: true, email: true } } },
+    }),
+    prismaRead.roomMembership.findMany({
+      where: { roomId },
+      orderBy: { joinedAt: "desc" },
+      include: { user: { select: { name: true, email: true } } },
+    }),
+  ]);
+  const members = memberships
+    .filter((m) => m.userId !== room?.ownerId)
+    .map((m) => ({
+      userId: m.userId,
+      role: m.role,
+      joinedAt: m.joinedAt,
+      name: m.user.name,
+      email: m.user.email,
+      isCreator: false,
+    }));
+  if (!room?.ownerId) return members;
+  const { name = null, email = null } = room.owner ?? {};
+  return [
+    { userId: room.ownerId, role: "OWNER", joinedAt: room.createdAt, name, email, isCreator: true },
+    ...members,
+  ];
 }
 
 export type SetMemberRoleResult =
@@ -1099,20 +1125,25 @@ export type SetMemberRoleResult =
 /**
  * Updates an existing member's role. Refuses to demote the last remaining
  * OWNER — a room with zero owners can never have its access managed again
- * (P091 security requirement: prevent accidental self-lockout).
+ * (P091 security requirement: prevent accidental self-lockout). The room's
+ * creator is always an owner, so that role cannot be lowered either.
  */
 export async function setRoomMemberRole(
   roomId: string,
   userId: string,
   role: "OWNER" | "EDITOR" | "COMMITTER" | "VIEWER",
 ): Promise<SetMemberRoleResult> {
-  const existing = await prismaWrite.roomMembership.findUnique({
-    where: { roomId_userId: { roomId, userId } },
-    select: { role: true },
-  });
+  const [room, existing] = await Promise.all([
+    prismaWrite.room.findUnique({ where: { id: roomId }, select: { ownerId: true } }),
+    prismaWrite.roomMembership.findUnique({
+      where: { roomId_userId: { roomId, userId } },
+      select: { role: true },
+    }),
+  ]);
+  if (room?.ownerId === userId) return role === "OWNER" ? { ok: true } : { ok: false, reason: "LAST_OWNER" };
   if (!existing) return { ok: false, reason: "NOT_A_MEMBER" };
 
-  if (existing.role === "OWNER" && role !== "OWNER") {
+  if (existing.role === "OWNER" && role !== "OWNER" && !room?.ownerId) {
     const ownerCount = await prismaWrite.roomMembership.count({ where: { roomId, role: "OWNER" } });
     if (ownerCount <= 1) return { ok: false, reason: "LAST_OWNER" };
   }

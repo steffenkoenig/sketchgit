@@ -19,6 +19,7 @@ type RoomMember = {
   joinedAt: string;
   name: string | null;
   email: string | null;
+  isCreator: boolean;
 };
 
 export type MembersModalProps = {
@@ -132,7 +133,7 @@ export function MembersModal({ isOpen, onClose, roomId }: MembersModalProps) {
                 <select
                   id={`role-select-${m.userId}`}
                   value={m.role}
-                  disabled={savingUserId === m.userId}
+                  disabled={m.isCreator || savingUserId === m.userId}
                   onChange={(e) => void handleRoleChange(m.userId, e.target.value as MemberRole)}
                 >
                   {ROLES.map((role) => (
