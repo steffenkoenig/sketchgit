@@ -299,5 +299,24 @@ describe.skipIf(!url)("realtime server", { timeout: 60_000 }, async () => {
       expect([owner.closeCode, other.closeCode]).toEqual([null, null]);
       expect([owner, other].some((peer) => peer.has("access-changed"))).toBe(false);
     });
+
+    it("sends everyone without access away when the owner makes the room private", async () => {
+      const cookie = await sessionCookie("authjs.session-token", `${id}-user`);
+      const change = (isPublic: boolean) => fetch(`${origin}/api/rooms/${room}`, {
+        method: "PATCH", headers: { ...cookie, "content-type": "application/json" }, body: JSON.stringify({ isPublic }),
+      });
+      expect((await change(true)).status).toBe(200);
+      const viewer = await share(room, { scope: "ROOM" });
+      const [owner, visitor, guest] = [join(room, cookie), join(room), join(room, viewer.headers)];
+      await Promise.all([owner, visitor, guest].map((peer) => peer.next("welcome")));
+
+      expect((await change(false)).status).toBe(200);
+      expect(await visitor.next("error")).toMatchObject({ code: "ACCESS_DENIED", reason: "PRIVATE_ROOM" });
+      await waitFor(() => visitor.closeCode === 1008, "the close");
+      // The guest connects again and may only view from now on.
+      await waitFor(() => guest.closeCode === 1012, "the close");
+      expect(await join(room, viewer.headers).next("welcome")).toMatchObject({ role: "VIEWER" });
+      expect(owner.closeCode).toBeNull();
+    });
   });
 });

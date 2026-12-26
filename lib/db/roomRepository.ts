@@ -740,31 +740,18 @@ export async function resolveRoomId(idOrSlug: string): Promise<string | null> {
 
 // ─── Room lookup helpers (BUG-001) ────────────────────────────────────────────
 
-/**
- * Return the room owner id and whether `userId` has an OWNER membership.
- * Returns null when the room does not exist.
- */
-type RoomOwnership = { ownerId: string | null; isOwner: boolean };
-
-export async function getRoomOwnership(
-  roomId: string,
-  userId: string,
-): Promise<RoomOwnership | null> {
+/** Who can open the room, and whether there is somebody who may change that. */
+export async function getRoomSettings(roomId: string): Promise<{ isPublic: boolean; hasOwner: boolean }> {
   const room = await prismaWrite.room.findUnique({
     where: { id: roomId },
-    select: {
-      ownerId: true,
-      memberships: {
-        where: { userId, role: "OWNER" },
-        select: { role: true },
-      },
-    },
+    select: { isPublic: true, ownerId: true, _count: { select: { memberships: { where: { role: "OWNER" } } } } },
   });
-  if (!room) return null;
-  return {
-    ownerId: room.ownerId,
-    isOwner: room.ownerId === userId || room.memberships.length > 0,
-  };
+  return { isPublic: room?.isPublic ?? true, hasOwner: !!room && (room.ownerId !== null || room._count.memberships > 0) };
+}
+
+/** Open a room to everyone who has the address, or only to members and people with a share link. */
+export async function setRoomVisibility(roomId: string, isPublic: boolean): Promise<void> {
+  await prismaWrite.room.update({ where: { id: roomId }, data: { isPublic } });
 }
 
 /**

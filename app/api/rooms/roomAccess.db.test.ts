@@ -87,7 +87,9 @@ const ROWS: Row[] = [
   { route: "share-links", method: "POST", body: () => ({}), answers: OWN(201) },
   // The links end with this, so the last test asks for DELETE /share-links.
   { route: "share-links/[linkId]", method: "DELETE", params: { linkId: "none" }, answers: OWN(404) },
-  { route: "", method: "PATCH", body: () => ({ slug: null }), answers: OWN(200) },
+  { route: "", method: "GET", answers: READ_PART },
+  { route: "", method: "PATCH", what: "who can open it", body: () => ({ isPublic: false }), answers: OWN(200) },
+  { route: "", method: "PATCH", what: "its name", body: () => ({ slug: null }), answers: OWN(200) },
 ];
 
 const folder = join(process.cwd(), "app/api/rooms/[roomId]");
@@ -180,6 +182,26 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
       if (who === "stranger" || who === "nobody") expect(await res.text()).not.toMatch(new RegExp(`slug-|${MAIN}|${FEATURE}`));
     }
     expect(answers).toEqual(row.answers.split(/\s+/));
+  });
+
+  it("opens and closes the room for strangers, and leaves members and guests what they have", async () => {
+    const read = async (who: Who) => (await ask(who, { route: "commits", method: "GET" })).status;
+    const change = (isPublic: boolean) => ask("owner", { route: "", method: "PATCH", body: () => ({ isPublic }) });
+    expect(await (await change(true)).json()).toEqual({ id: roomId, isPublic: true });
+    expect([await read("stranger"), await read("nobody")]).toEqual([200, 200]);
+    await change(false);
+    expect([await read("stranger"), await read("nobody"), await read("viewer"), await read("guest")]).toEqual([403, 401, 200, 200]);
+  });
+
+  it("keeps a room without an owner public", async () => {
+    await prisma.room.create({ data: { id: `${roomId}-open` } });
+    const route = (await import("./[roomId]/route")) as { GET: typeof import("./[roomId]/route").GET; PATCH: typeof import("./[roomId]/route").PATCH };
+    const context = { params: Promise.resolve({ roomId: `${roomId}-open` }) };
+    vi.mocked(auth as () => Promise<unknown>).mockResolvedValue({ user: { id: users.editor } });
+    const request = (init?: { method: string; body: string }) => new NextRequest("http://localhost/api/rooms/x", init);
+    expect(await (await route.GET(request(), context)).json()).toEqual({ isPublic: true, hasOwner: false, isOwner: false });
+    expect((await route.PATCH(request({ method: "PATCH", body: '{"isPublic":false}' }), context)).status).toBe(403);
+    await prisma.room.delete({ where: { id: `${roomId}-open` } });
   });
 
   it("does not tell the name of the room to somebody who followed it and lost access", async () => {

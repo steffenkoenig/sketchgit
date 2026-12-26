@@ -11,6 +11,7 @@
 import { useState, useCallback, useEffect } from "react";
 import { useTranslations } from "next-intl";
 import { openModal, closeModal } from "@/lib/sketchgit/ui/modals";
+import { RoomVisibility } from "./RoomVisibility";
 
 const MODAL_ID = "roomSettingsModal";
 
@@ -161,6 +162,10 @@ export function RoomSettingsModal({ isOpen, onClose, roomId }: RoomSettingsModal
     >
       <div className="modal">
         <h2 id="roomSettingsModalTitle">⚙ Room Settings</h2>
+        {roomId && <RoomVisibility roomId={roomId} isOpen={isOpen} />}
+
+        <hr style={{ margin: "16px 0", border: "none", borderTop: "1px solid var(--bdr)" }} />
+
         <p className="info-box">
           Set a password to restrict this room to people who know it, regardless of who has the
           link. As the room owner, you will never be prompted for it yourself.

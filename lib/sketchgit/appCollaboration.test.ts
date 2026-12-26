@@ -320,7 +320,7 @@ describe('setupCollaborationManager', () => {
           expect(event.detail.roomId).toBe('room123');
       });
 
-      it('does nothing when reason is not PASSWORD_REQUIRED', () => {
+      it('tells the page when the room is private, without asking for a password', () => {
           const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
           const injectedOptions = (collab as any).options;
 
@@ -328,7 +328,9 @@ describe('setupCollaborationManager', () => {
 
           injectedOptions.onAccessDenied('PRIVATE_ROOM', 'room123');
 
-          expect(dispatchSpy).not.toHaveBeenCalled();
+          expect(dispatchSpy).toHaveBeenCalledTimes(1);
+          const event = dispatchSpy.mock.calls[0][0] as CustomEvent;
+          expect([event.type, event.detail]).toEqual(['sketchgit:accessDenied', { reason: 'PRIVATE_ROOM' }]);
       });
   });
 });

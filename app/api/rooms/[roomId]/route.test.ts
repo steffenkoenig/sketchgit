@@ -1,12 +1,18 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 vi.mock('@/lib/auth', () => ({ auth: vi.fn() }));
+vi.mock('@/lib/server/wsRoomBroadcaster', () => ({ broadcastToRoom: vi.fn() }));
+vi.mock('@/lib/db/roomRepository', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/db/roomRepository')>()),
+  resolveRoomId: vi.fn(async (id: string) => id),
+}));
 vi.mock('@/lib/db/prisma', () => {
   const client = {
     room: {
       findUnique: vi.fn(),
       update: vi.fn(),
     },
+    roomMembership: { findUnique: vi.fn() },
   };
   // P088 – prismaRead/prismaWrite alias the same mock client (matches the
   // no-replica-configured default: reads and writes both hit the primary).
@@ -20,6 +26,8 @@ vi.mock('@/lib/passwordHashing', () => ({
 import { PATCH } from './route';
 import { auth } from '@/lib/auth';
 import { prisma } from '@/lib/db/prisma';
+import { resolveRoomId } from '@/lib/db/roomRepository';
+import { broadcastToRoom } from '@/lib/server/wsRoomBroadcaster';
 import { hashPassword } from '@/lib/passwordHashing';
 import { NextRequest } from 'next/server';
 import { makeRoom, makeMembership } from '@/lib/test/factories';
@@ -59,7 +67,7 @@ describe('PATCH /api/rooms/[roomId] (P049)', () => {
 
   it('returns 404 when room does not exist', async () => {
     mockAuth.mockResolvedValue(SESSION);
-    mockRoomFindUnique.mockResolvedValue(null);
+    vi.mocked(resolveRoomId).mockResolvedValueOnce(null);
     const res = await PATCH(makeRequest('room_1', { slug: 'my-room' }), { params });
     expect(res.status).toBe(404);
     const json = await res.json() as { code: string };
@@ -78,6 +86,7 @@ describe('PATCH /api/rooms/[roomId] (P049)', () => {
   it('allows membership OWNER to update slug', async () => {
     mockAuth.mockResolvedValue(SESSION);
     mockRoomFindUnique.mockResolvedValue(MEMBERSHIP_OWNER);
+    vi.mocked(prisma.roomMembership.findUnique).mockResolvedValueOnce({ role: 'OWNER' } as never);
     mockRoomUpdate.mockResolvedValue({ id: 'room_1', slug: 'my-room' });
     const res = await PATCH(makeRequest('room_1', { slug: 'my-room' }), { params });
     expect(res.status).toBe(200);
@@ -195,5 +204,14 @@ describe('PATCH /api/rooms/[roomId] (P049)', () => {
     const res = await PATCH(makeRequest('room_1', { password: 'sekret123' }), { params });
     expect(res.status).toBe(403);
     expect(mockHashPassword).not.toHaveBeenCalled();
+  });
+
+  it('makes a room private and has everybody in it checked again', async () => {
+    mockAuth.mockResolvedValue(SESSION);
+    mockRoomFindUnique.mockResolvedValue(OWNER_ROOM);
+    const res = await PATCH(makeRequest('room_1', { isPublic: false }), { params });
+    expect(await res.json()).toEqual({ id: 'room_1', isPublic: false });
+    expect(mockRoomUpdate).toHaveBeenCalledWith({ where: { id: 'room_1' }, data: { isPublic: false } });
+    expect(broadcastToRoom).toHaveBeenCalledWith('room_1', { type: 'access-changed' });
   });
 });

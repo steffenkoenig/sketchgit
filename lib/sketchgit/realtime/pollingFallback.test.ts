@@ -164,7 +164,8 @@ describe('PollingFallback', () => {
 
   it.each([
     [401, 'ROOM_PASSWORD_REQUIRED', 'PASSWORD_REQUIRED'],
-    [403, 'FORBIDDEN', 'FORBIDDEN'],
+    [403, 'FORBIDDEN', 'NOT_A_MEMBER'],
+    [401, 'UNAUTHENTICATED', 'PRIVATE_ROOM'],
   ])('stops and tells the app when access is refused (%i)', async (status, code, reason) => {
     vi.mocked(fetch).mockResolvedValue(answer({ code }, status));
     start(true);

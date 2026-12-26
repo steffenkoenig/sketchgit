@@ -83,6 +83,13 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
    rather than silently rejected. */
 body.role-viewer #toolbar{opacity:.4;pointer-events:none}
 #readOnlyBadge{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:50;background:var(--s2);border:1px solid var(--bdr2);color:var(--tx2);font-size:11px;padding:5px 12px;border-radius:7px;pointer-events:none}
+#accessNotice{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:60;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:6px;background:var(--s2);border:1px solid var(--a2);color:var(--tx);font-size:13px;line-height:1.5;padding:12px 16px;border-radius:9px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#accessNotice a{color:var(--a1);text-decoration:underline}
+.room-visibility{border:none;padding:0;margin:0 0 8px;display:flex;flex-direction:column;gap:10px}
+.modal .room-visibility label{display:flex;align-items:flex-start;gap:10px;margin:0;cursor:pointer;line-height:1.5}
+.modal .room-visibility input{width:auto;margin:3px 0 0;flex-shrink:0}
+.room-visibility label>span{display:flex;flex-direction:column}
+.room-visibility strong{color:var(--tx)}
 /* P092 – offline-mode status badge. Text alone (not color) conveys the
    state per the proposal's accessibility requirement; color is a secondary
    cue only. .offline = disconnected, changes queued locally.

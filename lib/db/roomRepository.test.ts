@@ -93,7 +93,6 @@ import {
   getRoomEventsSinceBatch,
   resolveRoomId,
   updateRoomSlug,
-  getRoomOwnership,
   type CommitRecord,
 } from './roomRepository';
 import { saveCommitHistogram } from '../server/metrics';
@@ -946,18 +945,5 @@ describe('resolveRoomId caching', () => {
     mock.roomFindFirst.mockResolvedValue({ id: 'room_2' });
     expect(await resolveRoomId('claimed-slug')).toBe('room_2');
     expect(mock.roomFindFirst).toHaveBeenCalledTimes(2);
-  });
-});
-
-describe('getRoomOwnership', () => {
-  beforeEach(() => vi.clearAllMocks());
-
-  it('asks each time, so that a role that was taken away ends at once', async () => {
-    mock.roomFindUnique.mockResolvedValueOnce({ ownerId: 'user_1', memberships: [{ role: 'OWNER' }] });
-    expect(await getRoomOwnership('room_1', 'user_2')).toEqual({ ownerId: 'user_1', isOwner: true });
-    mock.roomFindUnique.mockResolvedValueOnce({ ownerId: 'user_1', memberships: [] });
-    expect(await getRoomOwnership('room_1', 'user_2')).toEqual({ ownerId: 'user_1', isOwner: false });
-    mock.roomFindUnique.mockResolvedValueOnce(null);
-    expect(await getRoomOwnership('room_1', 'user_2')).toBeNull();
   });
 });

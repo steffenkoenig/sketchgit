@@ -159,9 +159,37 @@ const apiPaths = {
       },
 
       "/api/rooms/{roomId}": {
+        get: {
+          operationId: "getRoom",
+          summary: "Who can open the room, and whether the caller may change that",
+          tags: ["Rooms"],
+          parameters: [
+            { name: "roomId", in: "path", required: true, schema: { type: "string" }, description: "Room ID or slug." },
+          ],
+          responses: {
+            "200": {
+              description: "The settings of the room.",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      isPublic: { type: "boolean" },
+                      hasOwner: { type: "boolean" },
+                      isOwner: { type: "boolean" },
+                    },
+                  },
+                },
+              },
+            },
+            "401": errorResponse("The room is private and the caller is not signed in, or it requires a password."),
+            "403": errorResponse("The caller has no access to the room."),
+            "404": errorResponse("Room not found."),
+          },
+        },
         patch: {
           operationId: "patchRoom",
-          summary: "Update room metadata (slug)",
+          summary: "Update a room: name (slug), password, who can open it",
           tags: ["Rooms"],
           security: [{ cookieAuth: [] }],
           parameters: [
@@ -191,6 +219,8 @@ const apiPaths = {
                     properties: {
                       id: { type: "string" },
                       slug: { type: "string", nullable: true },
+                      passwordProtected: { type: "boolean" },
+                      isPublic: { type: "boolean" },
                     },
                   },
                 },

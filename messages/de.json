@@ -157,7 +157,7 @@
       "branchesPlaceholder": "z.B. main, feature/x",
       "commitSha": "Commit-SHA",
       "commitShaPlaceholder": "64-stellige Commit-SHA",
-      "publicRoomNote": "In einem \u00f6ffentlichen Raum k\u00f6nnen alle, die die Adresse des Raums haben, alles sehen und bearbeiten, und dieser Link f\u00fchrt zu dieser Adresse. Beschr\u00e4nkungen auf das Ansehen, auf Branches oder auf einen Commit gelten nur in privaten R\u00e4umen.",
+      "publicRoomNote": "Dieser Raum ist öffentlich: Alle, die seine Adresse haben, können alles sehen und bearbeiten, und dieser Link führt zu dieser Adresse. Damit Beschränkungen auf das Ansehen, auf Branches oder auf einen Commit gelten, stelle den Raum in den Raumeinstellungen auf privat.",
       "permission": "Berechtigung",
       "permView": "Ansicht (nur lesen)",
       "permWrite": "Schreiben (zeichnen & committen)",
@@ -178,6 +178,28 @@
       "uses": "Aufrufe",
       "noLinks": "Noch keine aktiven Freigabe-Links."
     },
+    "visibility": {
+      "title": "Wer diesen Raum öffnen kann",
+      "loading": "Wird geladen…",
+      "save": "Speichern",
+      "public": {
+        "label": "Alle mit der Adresse",
+        "effect": "Alle, die die Adresse haben, können alles sehen und bearbeiten, auch ohne Konto."
+      },
+      "private": {
+        "label": "Privat",
+        "effect": "Nur Mitglieder und Personen mit einem Freigabe-Link können den Raum öffnen, und ein Freigabe-Link erlaubt nur das, was er angibt. Die Verbindung aller anderen im Raum wird sofort getrennt. Was sie schon gesehen haben, behalten sie."
+      },
+      "saved": {
+        "public": "Der Raum ist für alle mit der Adresse offen.",
+        "private": "Der Raum ist jetzt privat."
+      },
+      "failed": "Die Einstellung konnte nicht geladen oder gespeichert werden. Bitte versuche es erneut.",
+      "missing": "Das lässt sich nach dem ersten Commit in diesem Raum einstellen.",
+      "noOwner": "Alle mit der Adresse können diesen Raum bearbeiten. Er kann nicht privat werden, weil er keinen Besitzer hat: Er wurde ohne Anmeldung erstellt, oder das Konto des Besitzers wurde gelöscht. Erstelle angemeldet einen neuen Raum, um einen privaten zu haben.",
+      "ownerOnlyPublic": "Alle mit der Adresse können diesen Raum bearbeiten. Nur der Besitzer kann das ändern.",
+      "ownerOnlyPrivate": "Dieser Raum ist privat: Nur Mitglieder und Personen mit einem Freigabe-Link können ihn öffnen. Nur der Besitzer kann das ändern."
+    },
     "members": {
       "title": "Raummitglieder",
       "loading": "Mitglieder werden geladen\u2026",
@@ -185,6 +207,11 @@
       "roleFor": "Rolle f\u00fcr {name}",
       "close": "Schlie\u00dfen"
     }
+  },
+  "accessNotice": {
+    "title": "Dieser Raum ist privat",
+    "text": "Nur Mitglieder und Personen mit einem Freigabe-Link können ihn öffnen. Du siehst keine Änderungen von anderen, und deine werden nicht gespeichert. Bitte den Besitzer des Raums um einen Freigabe-Link.",
+    "signIn": "Melde dich an, wenn du Mitglied bist"
   },
   "collab": {
     "title": "\u27f3 Live-Zusammenarbeit",

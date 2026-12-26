@@ -3,9 +3,10 @@
  *
  * P049 – Set or clear a memorable slug for a room.
  * P093 – Set, change, or clear a room password.
- * Only the room owner (or a user with OWNER membership role) may update either.
+ * Open the room to everyone who has the address, or only to members and people with a share link.
+ * Only the room owner (or a user with OWNER membership role) may update them. A room without an owner stays public.
  *
- * Body: { slug?: string | null, password?: string | null }
+ * Body: { slug?: string | null, password?: string | null, isPublic?: boolean }
  *   - slug must be 3–50 lowercase alphanumeric + hyphens, no leading/trailing hyphens.
  *   - slug: null clears the slug.
  *   - password: a string (4–200 chars) sets/changes the password; null clears
@@ -20,12 +21,13 @@
  */
 import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
-import { auth } from "@/lib/auth";
 import { validate } from "@/lib/api/validate";
-import { getAuthSession } from "@/lib/authTypes";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { getRoomOwnership, updateRoomSlug, setRoomPassword } from "@/lib/db/roomRepository";
+import { getRoomSettings, updateRoomSlug, setRoomPassword, setRoomVisibility } from "@/lib/db/roomRepository";
 import { hashPassword } from "@/lib/passwordHashing";
+import { mutableHeaders } from "@/lib/api/cacheHeaders";
+import { accessRoom } from "@/lib/server/requestAccess";
+import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
 
 export const PatchRoomSchema = z.object({
   slug: z
@@ -44,31 +46,27 @@ export const PatchRoomSchema = z.object({
     .max(200, "Password must be at most 200 characters.")
     .nullable()
     .optional(),
+  isPublic: z.boolean().optional(),
 });
+
+/** GET /api/rooms/[roomId] – who can open the room, and whether the one who asks may change that. */
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ roomId: string }> },
+) {
+  const access = await accessRoom(req, (await params).roomId, { needs: "read" });
+  if (access.refusal) return access.refusal;
+  const settings = await getRoomSettings(access.roomId);
+  return NextResponse.json({ ...settings, isOwner: access.role === "OWNER" }, { headers: mutableHeaders() });
+}
 
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
 ) {
-  const session = await auth();
-  const authSession = getAuthSession(session);
-  if (!authSession) {
-    return apiError(ApiErrorCode.UNAUTHENTICATED, "Unauthenticated", 401);
-  }
-
-  const userId = authSession.user.id;
-  const { roomId } = await params;
-
-  const ownership = await getRoomOwnership(roomId, userId);
-
-  if (!ownership) {
-    return apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404);
-  }
-
-  const isOwner = ownership.isOwner;
-  if (!isOwner) {
-    return apiError(ApiErrorCode.FORBIDDEN, "Forbidden", 403);
-  }
+  const access = await accessRoom(req, (await params).roomId, { needs: "own" });
+  if (access.refusal) return access.refusal;
+  const { roomId } = access;
 
   const body: unknown = await req.json().catch(() => null);
   if (body === null) {
@@ -78,11 +76,18 @@ export async function PATCH(
   const v = validate(PatchRoomSchema, body);
   if (!v.success) return v.response;
 
-  if (v.data.slug === undefined && v.data.password === undefined) {
+  if (Object.values(v.data).every((value) => value === undefined)) {
     return apiError(ApiErrorCode.VALIDATION_ERROR, "No fields to update", 422);
   }
 
-  const responseExtra: { passwordProtected?: boolean } = {};
+  const responseExtra: { passwordProtected?: boolean; isPublic?: boolean } = {};
+
+  if (v.data.isPublic !== undefined) {
+    await setRoomVisibility(roomId, v.data.isPublic);
+    // Whoever has no access any more leaves at once; guests of a link get the part it covers.
+    broadcastToRoom(roomId, { type: "access-changed" });
+    responseExtra.isPublic = v.data.isPublic;
+  }
 
   if (v.data.password !== undefined) {
     const passwordHash = v.data.password === null ? null : await hashPassword(v.data.password);
