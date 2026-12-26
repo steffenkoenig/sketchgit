@@ -17,6 +17,8 @@
     "exportPng": "Export as PNG",
     "exportSvg": "Export as SVG",
     "exportPdf": "Export as PDF",
+    "saveFile": "Save as file",
+    "insertFile": "Insert from file",
     "opacity": "Opacity",
     "addLink": "Add Link",
     "arrowHeads": "Arrow Heads",
@@ -438,5 +440,16 @@
     "invalidCode": "Invalid or expired verification code.",
     "locked": "Too many attempts. Please try again in a few minutes.",
     "networkError": "Network error. Please try again."
+  },
+  "drawingFile": {
+    "saved": "✓ Saved as a file",
+    "inserted": "✓ Inserted from the file",
+    "insertedSkipped": "✓ Inserted. {count, plural, one {# element was} other {# elements were}} skipped.",
+    "broken": "⚠ This file is damaged or not a drawing.",
+    "newer": "⚠ This file comes from a newer version and cannot be read.",
+    "tooBig": "⚠ This file is too large.",
+    "tooMany": "⚠ This file has too many objects.",
+    "empty": "⚠ There is nothing to take over here.",
+    "full": "⚠ There is no room for this file in the drawing."
   }
 }

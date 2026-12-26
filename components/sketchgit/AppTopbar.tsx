@@ -244,6 +244,12 @@ function useExportLogic(getCanvasJson: () => string | null, setOpen: (open: bool
     setBusy(true);
     setOpen(false);
     try {
+      if (format === "file") {
+        // The name holds the date only, so the file does not tell the room.
+        const { saveDrawingFile } = await import("@/lib/sketchgit/canvas/insertDrawing");
+        saveDrawingFile(getCanvasJson() ?? "{}", `drawing-${new Date().toISOString().slice(0, 10)}`);
+        return;
+      }
       // Read the live room ID from the URL bar at click time.
       // useSearchParams() from Next.js is frozen at the server-rendered URL
       // and does not update when the canvas engine calls history.replaceState()
@@ -280,6 +286,7 @@ function ExportDropdown({ getCanvasJson }: { getCanvasJson: () => string | null 
     { format: "png", label: t("toolbar.exportPng"), icon: <IconPng /> },
     { format: "svg", label: t("toolbar.exportSvg"), icon: <IconSvg /> },
     { format: "pdf", label: t("toolbar.exportPdf"), icon: <IconPdf /> },
+    { format: "file", label: t("toolbar.saveFile"), icon: <IconExport /> },
   ];
 
   return (

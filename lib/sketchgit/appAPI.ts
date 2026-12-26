@@ -45,6 +45,7 @@ function getCanvasAPI(canvas: CanvasEngine) {
     zoomToFit: () => canvas.zoomToFit(),
     deleteSelection: () => canvas.deleteSelection(),
     insertImage: () => { void canvas.chooseAndInsertImages(); },
+    insertDrawing: () => { void canvas.chooseAndInsertDrawing(); },
     duplicateSelection: () => { void canvas.duplicateSelection(); },
     groupSelection: () => canvas.groupSelection(),
     ungroupSelection: () => canvas.ungroupSelection(),

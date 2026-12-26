@@ -17,6 +17,8 @@
     "exportPng": "Als PNG exportieren",
     "exportSvg": "Als SVG exportieren",
     "exportPdf": "Als PDF exportieren",
+    "saveFile": "Als Datei speichern",
+    "insertFile": "Aus Datei einfügen",
     "opacity": "Deckkraft",
     "addLink": "Link hinzuf\u00fcgen",
     "arrowHeads": "Pfeilspitzen",
@@ -438,5 +440,16 @@
     "invalidCode": "Ung\u00fcltiger oder abgelaufener Best\u00e4tigungscode.",
     "locked": "Zu viele Versuche. Bitte versuchen Sie es in einigen Minuten erneut.",
     "networkError": "Netzwerkfehler. Bitte versuchen Sie es erneut."
+  },
+  "drawingFile": {
+    "saved": "✓ Als Datei gespeichert",
+    "inserted": "✓ Aus der Datei eingefügt",
+    "insertedSkipped": "✓ Eingefügt. {count, plural, one {# Element wurde} other {# Elemente wurden}} übersprungen.",
+    "broken": "⚠ Diese Datei ist beschädigt oder keine Zeichnung.",
+    "newer": "⚠ Diese Datei stammt aus einer neueren Version und kann nicht gelesen werden.",
+    "tooBig": "⚠ Diese Datei ist zu groß.",
+    "tooMany": "⚠ Diese Datei hat zu viele Objekte.",
+    "empty": "⚠ Hier gibt es nichts zu übernehmen.",
+    "full": "⚠ In der Zeichnung ist kein Platz für diese Datei."
   }
 }

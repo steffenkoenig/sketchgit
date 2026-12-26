@@ -91,8 +91,8 @@ export function chooseImages(): Promise<File[]> {
   });
 }
 
-/** Pictures can be dropped on the canvas. @returns a function that removes the listeners */
-export function acceptDrops(element: HTMLElement, onDrop: (images: File[], event: DragEvent) => void): () => void {
+/** Pictures and drawing files can be dropped on the canvas. @returns a function that removes the listeners */
+export function acceptDrops(element: HTMLElement, onDrop: (images: File[], event: DragEvent, others: File[]) => void): () => void {
   const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
   const over = (event: DragEvent) => {
     if (hasFiles(event)) event.preventDefault();
@@ -101,7 +101,8 @@ export function acceptDrops(element: HTMLElement, onDrop: (images: File[], event
     if (!hasFiles(event)) return;
     // Otherwise the browser leaves the page and opens the file.
     event.preventDefault();
-    onDrop([...(event.dataTransfer?.files ?? [])].filter(isImage), event);
+    const files = [...(event.dataTransfer?.files ?? [])];
+    onDrop(files.filter(isImage), event, files.filter((file) => !isImage(file)));
   };
   element.addEventListener('dragover', over);
   element.addEventListener('drop', drop);
