@@ -14,19 +14,18 @@ import React, { useEffect } from "react";
 import { useTranslations } from "next-intl";
 import type { SketchGitCall } from "@/components/sketchgit/types";
 import { showToast } from "@/lib/sketchgit/ui/toast";
-import type { DrawingFileMessage } from "@/lib/sketchgit/canvas/insertDrawing";
+import { NOTICE_EVENT, type Notice } from "@/lib/sketchgit/canvas/notices";
 
-/** Shows what became of saving or inserting a drawing file, which happens outside React. */
-function useDrawingFileMessages() {
-  const t = useTranslations("drawingFile");
+/** Shows what the canvas has to tell about inserting and saving, which happens outside React. */
+function useCanvasNotices() {
+  const t = useTranslations("insertNotices");
   useEffect(() => {
     const show = (event: Event) => {
-      const { key, isError, count } = (event as CustomEvent<DrawingFileMessage>).detail;
+      const { key, isError, count } = (event as CustomEvent<Notice>).detail;
       showToast(t(key, { count: count ?? 0 }), isError);
     };
-    // The same name as DRAWING_FILE_EVENT; importing it would load the canvas library here.
-    document.addEventListener("sketchgit:drawingFile", show);
-    return () => document.removeEventListener("sketchgit:drawingFile", show);
+    document.addEventListener(NOTICE_EVENT, show);
+    return () => document.removeEventListener(NOTICE_EVENT, show);
   }, [t]);
 }
 
@@ -35,44 +34,44 @@ type LeftToolbarProps = {
 };
 
 export const LeftToolbar = React.memo(function LeftToolbar({ call }: LeftToolbarProps) {
-  useDrawingFileMessages();
+  useCanvasNotices();
   const t = useTranslations("toolbar");
   return (
     <div
       id="toolbar"
       className="bg-slate-950/80"
       role="toolbar"
-      aria-label="Drawing tools"
+      aria-label={t("drawingTools")}
       aria-orientation="vertical"
     >
-      <button className="tbtn on" id="tselect" onClick={() => call("setTool", "select")} aria-label="Select tool (S)" aria-pressed="false">
+      <button className="tbtn on" id="tselect" onClick={() => call("setTool", "select")} aria-label={t("select")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3l14 9-7 1-4 6z"/></svg>
-        <span className="tt" aria-hidden="true">Select (S)</span>
+        <span className="tt" aria-hidden="true">{t("select")}</span>
       </button>
       <div className="tsep" role="separator"></div>
-      <button className="tbtn" id="tpen" onClick={() => call("setTool", "pen")} aria-label="Pen tool (P)" aria-pressed="false">
+      <button className="tbtn" id="tpen" onClick={() => call("setTool", "pen")} aria-label={t("pen")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 013 3L7 19l-4 1 1-4L16.5 3.5z"/></svg>
-        <span className="tt" aria-hidden="true">Pen (P)</span>
+        <span className="tt" aria-hidden="true">{t("pen")}</span>
       </button>
-      <button className="tbtn" id="tline" onClick={() => call("setTool", "line")} aria-label="Line tool (L)" aria-pressed="false">
+      <button className="tbtn" id="tline" onClick={() => call("setTool", "line")} aria-label={t("line")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="5" y1="19" x2="19" y2="5"/></svg>
-        <span className="tt" aria-hidden="true">Line (L)</span>
+        <span className="tt" aria-hidden="true">{t("line")}</span>
       </button>
-      <button className="tbtn" id="tarrow" onClick={() => call("setTool", "arrow")} aria-label="Arrow tool (A)" aria-pressed="false">
+      <button className="tbtn" id="tarrow" onClick={() => call("setTool", "arrow")} aria-label={t("arrow")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><line x1="5" y1="19" x2="19" y2="5"/><polyline points="12 5 19 5 19 12"/></svg>
-        <span className="tt" aria-hidden="true">Arrow (A)</span>
+        <span className="tt" aria-hidden="true">{t("arrow")}</span>
       </button>
-      <button className="tbtn" id="trect" onClick={() => call("setTool", "rect")} aria-label="Rectangle tool (R)" aria-pressed="false">
+      <button className="tbtn" id="trect" onClick={() => call("setTool", "rect")} aria-label={t("rect")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>
-        <span className="tt" aria-hidden="true">Rectangle (R)</span>
+        <span className="tt" aria-hidden="true">{t("rect")}</span>
       </button>
-      <button className="tbtn" id="tellipse" onClick={() => call("setTool", "ellipse")} aria-label="Ellipse tool (E)" aria-pressed="false">
+      <button className="tbtn" id="tellipse" onClick={() => call("setTool", "ellipse")} aria-label={t("ellipse")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><ellipse cx="12" cy="12" rx="10" ry="6"/></svg>
-        <span className="tt" aria-hidden="true">Ellipse (E)</span>
+        <span className="tt" aria-hidden="true">{t("ellipse")}</span>
       </button>
-      <button className="tbtn" id="ttext" onClick={() => call("setTool", "text")} aria-label="Text tool (T)" aria-pressed="false">
+      <button className="tbtn" id="ttext" onClick={() => call("setTool", "text")} aria-label={t("text")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><polyline points="4 7 4 4 20 4 20 7"/><line x1="9" y1="20" x2="15" y2="20"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
-        <span className="tt" aria-hidden="true">Text (T)</span>
+        <span className="tt" aria-hidden="true">{t("text")}</span>
       </button>
       <button className="tbtn" id="tmermaid" onClick={() => call("setTool", "mermaid")} aria-label={t('mermaid')} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><rect x="3" y="3" width="18" height="18" rx="2" fill="none" stroke="currentColor" strokeWidth="1.5"/><path d="M7 12h2l2-4 2 8 2-4h2" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
@@ -87,9 +86,9 @@ export const LeftToolbar = React.memo(function LeftToolbar({ call }: LeftToolbar
         <span className="tt" aria-hidden="true">{t("insertFile")}</span>
       </button>
       <div className="tsep" role="separator"></div>
-      <button className="tbtn" id="teraser" onClick={() => call("setTool", "eraser")} aria-label="Eraser tool (X)" aria-pressed="false">
+      <button className="tbtn" id="teraser" onClick={() => call("setTool", "eraser")} aria-label={t("eraser")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M20 20H7L3 16l13-13 7 7-3 3"/><line x1="6" y1="20" x2="19" y2="20"/></svg>
-        <span className="tt" aria-hidden="true">Eraser (X)</span>
+        <span className="tt" aria-hidden="true">{t("eraser")}</span>
       </button>
     </div>
   );

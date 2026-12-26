@@ -16,7 +16,11 @@ const SMALLEST_SIDE = 200;
 const JPEG_QUALITIES = [0.85, 0.7, 0.55];
 const SHRINK_STEP = 0.75;
 
-export class ImageError extends Error {}
+export class ImageError extends Error {
+  constructor(public readonly notice: 'pictureUnreadable' | 'pictureTooLarge' | 'pictureNoRoom') {
+    super(notice);
+  }
+}
 
 export const isImage = (file: File): boolean => file.type.startsWith('image/');
 
@@ -29,7 +33,7 @@ function readAsDataUrl(file: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onload = () => resolve(String(reader.result));
-    reader.onerror = () => reject(new ImageError('This picture could not be read.'));
+    reader.onerror = () => reject(new ImageError('pictureUnreadable'));
     reader.readAsDataURL(file);
   });
 }
@@ -40,7 +44,7 @@ async function load(file: Blob): Promise<HTMLImageElement> {
   try {
     await image.decode();
   } catch {
-    throw new ImageError('This picture could not be read.');
+    throw new ImageError('pictureUnreadable');
   }
   return image;
 }
@@ -75,7 +79,7 @@ export async function shrinkImage(file: Blob): Promise<string> {
       if (jpeg.length <= MAX_IMAGE_LENGTH) return jpeg;
     }
   }
-  throw new ImageError('This picture is too large.');
+  throw new ImageError('pictureTooLarge');
 }
 
 /** Let the user choose pictures from the device. */

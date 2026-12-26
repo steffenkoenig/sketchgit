@@ -56,9 +56,9 @@ describe('shrinkImage', () => {
 
   it('says so when a picture is too large or cannot be read', async () => {
     density = { 'image/png': 100, 'image/jpeg': 100 };
-    await expect(shrinkImage(png)).rejects.toThrow('too large');
+    await expect(shrinkImage(png)).rejects.toThrow('pictureTooLarge');
     decode = () => Promise.reject(new Error('broken'));
-    await expect(shrinkImage(png)).rejects.toThrow('could not be read');
+    await expect(shrinkImage(png)).rejects.toThrow('pictureUnreadable');
   });
 });
 
