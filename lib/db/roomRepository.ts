@@ -251,6 +251,29 @@ export async function rollbackBranch(roomId: string, name: string, headSha: stri
   return true;
 }
 
+/** Cannot be deleted. A room whose first commit was made on another branch has no main branch yet. */
+const MAIN_BRANCH = "main";
+
+/**
+ * Delete a branch. Its commits stay, so a new branch can be created from any of them.
+ * @returns false when the room has no such branch, or it is the main or the only branch
+ */
+export async function deleteBranch(roomId: string, name: string): Promise<boolean> {
+  if (name === MAIN_BRANCH) return false;
+  const others = await prismaWrite.branch.findMany({ where: { roomId, name: { not: name } } });
+  const next = others.find((branch) => branch.name === MAIN_BRANCH) ?? others[0];
+  if (!next) return false;
+  const [{ count }] = await prismaWrite.$transaction([
+    prismaWrite.branch.deleteMany({ where: { roomId, name } }),
+    // Whoever opens the room next must not start on a branch that is gone.
+    prismaWrite.roomState.updateMany({
+      where: { roomId, headBranch: name },
+      data: { headBranch: next.name, headSha: next.headSha },
+    }),
+  ]);
+  return count > 0;
+}
+
 /** A commit without its drawing, or null when the room has no such commit. */
 export async function getCommitInfo(roomId: string, sha: string): Promise<Omit<CommitRecord, "canvas"> | null> {
   const row = await prismaWrite.commit.findFirst({

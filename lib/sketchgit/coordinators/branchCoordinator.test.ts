@@ -40,6 +40,8 @@ function makeCtx(): AppContext {
       checkout: vi.fn(),
       createBranch: vi.fn().mockReturnValue(true),
       commit: vi.fn().mockReturnValue('sha2'),
+      canDeleteBranch: vi.fn((name: string) => name === 'feature'),
+      deleteBranch: vi.fn().mockReturnValue(true),
     } as unknown as AppContext['git'],
     canvas: {
       loadCanvasData: vi.fn(),
@@ -71,13 +73,15 @@ describe('BranchCoordinator', () => {
   let ctx: AppContext;
   let refresh: () => void;
   let coord: BranchCoordinator;
+  let confirm: ReturnType<typeof vi.fn<(message: string, label: string, onResult: (ok: boolean) => void) => void>>;
 
   beforeEach(() => {
     setupDom();
     vi.clearAllMocks();
     ctx = makeCtx();
     refresh = vi.fn();
-    coord = new BranchCoordinator(ctx, refresh);
+    confirm = vi.fn();
+    coord = new BranchCoordinator(ctx, refresh, confirm);
   });
 
   // ─── openBranchModal ──────────────────────────────────────────────────────
@@ -105,6 +109,33 @@ describe('BranchCoordinator', () => {
       document.getElementById('branchListEl')!.remove();
       expect(() => coord.openBranchModal()).not.toThrow();
       expect(mockOpenModal).not.toHaveBeenCalled();
+    });
+  });
+
+  // ─── deleting ─────────────────────────────────────────────────────────────
+
+  describe('deleting a branch', () => {
+    const askToDelete = () => {
+      coord.openBranchModal();
+      const buttons = document.querySelectorAll<HTMLButtonElement>('.branch-delete');
+      expect([...buttons].map((button) => button.title)).toEqual(["Delete branch 'feature'"]);
+      buttons[0].click();
+      return confirm.mock.calls[0][2];
+    };
+
+    it('deletes it for everybody after a confirmation', () => {
+      const answer = askToDelete();
+      expect(ctx.git.deleteBranch).not.toHaveBeenCalled();
+      answer(true);
+      expect(ctx.git.deleteBranch).toHaveBeenCalledWith('feature');
+      expect(ctx.collab.sendBranchUpdate).toHaveBeenCalledWith('feature', 'sha1', { isDeleted: true });
+      expect(refresh).toHaveBeenCalled();
+    });
+
+    it('keeps it when the user cancels', () => {
+      askToDelete()(false);
+      expect(ctx.git.deleteBranch).not.toHaveBeenCalled();
+      expect(ctx.collab.sendBranchUpdate).not.toHaveBeenCalled();
     });
   });
 

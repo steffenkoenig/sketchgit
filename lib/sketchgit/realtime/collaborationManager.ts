@@ -48,6 +48,8 @@ export interface CollabCallbacks {
    * Only called when `isRollback` is true in the branch-update message.
    */
   applyBranchUpdate: (branch: string, headSha: string, isLive: boolean) => void;
+  /** Called when a peer has deleted a branch. */
+  applyBranchDeletion?: (branch: string) => void;
   /** Called when this client's commit was saved, but somebody else had moved the branch on before. */
   combineWithRoom?: (sha: string, head: BranchHead, isLive: boolean) => void;
   /** P067 – Apply a remote object lock (visual indicator). */
@@ -154,9 +156,9 @@ export class CollaborationManager {
    * failures for those event types should not interrupt the UX.
    */
   private _postEvent(path: string, body: Record<string, unknown>): void {
-    // Live events mean nothing before the welcome handshake. Commits and rollbacks must be saved in any
+    // Live events mean nothing before the welcome handshake. Commits, rollbacks and deletions must be saved in any
     // case: a host without WebSockets never welcomes anybody.
-    const mustBeSaved = path === 'commits' || body.isRollback === true;
+    const mustBeSaved = path === 'commits' || body.isRollback === true || body.isDeleted === true;
     if (!this.wsClientId && !mustBeSaved) return;
     const roomId = this.wsClientId ? this.currentRoomId : this.ws.room;
     const fullBody = { clientId: this.wsClientId ?? this.provisionalClientId, ...body };
@@ -175,7 +177,8 @@ export class CollaborationManager {
     }).then((res) => {
       if (mustBeSaved && !res.ok) {
         logger.warn(`[CollabManager] ${path} rejected (${res.status})`);
-        showToast(`⚠ The ${path === 'commits' ? 'commit' : 'rollback'} could not be saved on the server`, true);
+        const action = path === 'commits' ? 'commit' : body.isDeleted ? 'deletion' : 'rollback';
+        showToast(`⚠ The ${action} could not be saved on the server`, true);
       }
       if (path === 'commits') void this.combineIfBehind(res);
     }, (err: unknown) => {
@@ -367,6 +370,7 @@ export class CollaborationManager {
         if (data.isRollback && typeof data.branch === 'string' && typeof data.headSha === 'string') {
           this.cb.applyBranchUpdate(data.branch, data.headSha, this.ws.isConnected());
         }
+        if (data.isDeleted && typeof data.branch === 'string') this.cb.applyBranchDeletion?.(data.branch);
         this.cb.renderTimeline();
         this.cb.updateUI();
         break;
@@ -743,12 +747,13 @@ export class CollaborationManager {
    * Notify the server of a branch checkout or rollback via REST API.
    * The server updates in-memory presence state and broadcasts to peers.
    */
-  sendBranchUpdate(branch: string | null, headSha: string, options?: { isRollback?: boolean; detached?: boolean }): void {
+  sendBranchUpdate(branch: string | null, headSha: string, options?: { isRollback?: boolean; isDeleted?: boolean; detached?: boolean }): void {
     this._postEvent('branch', {
       type: 'branch-update',
       branch,
       headSha,
       isRollback: options?.isRollback ?? false,
+      isDeleted: options?.isDeleted ?? false,
       detached: options?.detached ?? false,
       senderName: this.ws.name,
       senderColor: this.ws.color,

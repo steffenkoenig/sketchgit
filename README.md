@@ -13,6 +13,7 @@ It combines freeform sketching with version control concepts such as commits, br
 - Create and switch branches to explore ideas without losing previous work.
 - Visualize history in a virtualized timeline with branch labels and merge nodes.
 - See what a commit changed: both versions side by side, with new, changed, and removed objects marked.
+- Delete branches that are no longer needed; their commits stay in the timeline.
 - Checkout old commits in detached HEAD mode and branch from any point in history.
 - Roll back a branch to any previous commit.
 - Merge branches using a 3-way merge engine with per-property conflict resolution.

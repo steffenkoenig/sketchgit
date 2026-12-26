@@ -322,6 +322,32 @@ describe('GitModel.merge – conflicts', () => {
   });
 });
 
+// ─── deleteBranch ─────────────────────────────────────────────────────────────
+
+describe('GitModel.deleteBranch', () => {
+  it('removes the branch and keeps its commits', () => {
+    const git = newModel();
+    git.init(emptyCanvas());
+    git.createBranch('idea');
+    git.checkout('idea');
+    const sha = git.commit(emptyCanvas(), 'on idea')!;
+    expect(git.deleteBranch('idea')).toBe(false); // It is open.
+    git.checkout('main');
+    expect(git.deleteBranch('idea')).toBe(true);
+    expect(git.branches).not.toHaveProperty('idea');
+    expect(git.commits[sha].message).toBe('on idea');
+    expect(git.branchColor('idea')).toMatch(/^#[0-9a-f]{6}$/);
+  });
+
+  it('never removes the main branch', () => {
+    const git = newModel();
+    git.init(emptyCanvas());
+    git.createBranch('idea');
+    git.checkout('idea');
+    expect(git.deleteBranch('main')).toBe(false);
+  });
+});
+
 // ─── branchColor ──────────────────────────────────────────────────────────────
 
 describe('GitModel.branchColor', () => {

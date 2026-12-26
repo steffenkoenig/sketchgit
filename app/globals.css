@@ -239,10 +239,14 @@ canvas{position:absolute;top:0;left:0}
 .info-box{background:var(--s3);border-radius:8px;padding:10px 12px;font-size:11px;color:var(--tx2);margin-top:8px;line-height:1.6}
 .info-box b{color:var(--tx)}
 .branch-list{display:flex;flex-direction:column;gap:4px;max-height:180px;overflow-y:auto;margin-top:8px}
-.branch-item{display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;cursor:pointer;background:var(--s3);border:1px solid transparent;transition:all .12s}
+.branch-row{display:flex;gap:4px}
+.branch-delete{background:none;border:1px solid transparent;border-radius:8px;color:var(--tx3);cursor:pointer;min-width:32px;font-size:11px}
+.branch-delete:hover,.branch-delete:focus-visible{color:var(--a2);border-color:var(--a2)}
+body.role-viewer .branch-delete{display:none}
+.branch-item{flex:1;min-width:0;color:inherit;font-family:inherit;text-align:left;display:flex;align-items:center;gap:8px;padding:6px 10px;border-radius:8px;cursor:pointer;background:var(--s3);border:1px solid transparent;transition:all .12s}
 .branch-item:hover{border-color:var(--bdr2)}
 .branch-item.active-branch{border-color:var(--a1)}
-.branch-item .bname{flex:1;font-size:12px}
+.branch-item .bname{flex:1;overflow-wrap:anywhere;font-size:12px}
 .branch-item .bsha{font-size:10px;color:var(--tx3)}
 
 /* ===== COMPARE MODAL ===== */

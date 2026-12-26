@@ -51,6 +51,8 @@ export const WsBranchUpdateSchema = z.object({
   detached: z.boolean().optional(),
   /** True when a branch tip has been rolled back to an earlier commit. */
   isRollback: z.boolean().optional(),
+  /** True when the branch has been deleted. Its commits stay. */
+  isDeleted: z.boolean().optional(),
 });
 
 export const WsCursorSchema = z.object({

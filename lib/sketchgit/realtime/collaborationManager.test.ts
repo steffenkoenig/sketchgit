@@ -61,6 +61,7 @@ function makeCallbacks(canvasJson = '{"version":"5","objects":[]}') {
     applyGitState: vi.fn(),
     receiveCommit: vi.fn(),
     applyBranchUpdate: vi.fn(),
+    applyBranchDeletion: vi.fn(),
   } satisfies CollabCallbacks;
 }
 
@@ -310,6 +311,13 @@ describe('CollaborationManager – message handling', () => {
     expect(cb.applyBranchUpdate).not.toHaveBeenCalled();
     expect(cb.renderTimeline).toHaveBeenCalled();
     expect(cb.updateUI).toHaveBeenCalled();
+  });
+
+  it('branch-update (isDeleted=true): calls applyBranchDeletion and refreshes', () => {
+    send(ws, { type: 'branch-update', branch: 'feature', headSha: 'sha1', isDeleted: true } as WsMessage);
+    expect(cb.applyBranchDeletion).toHaveBeenCalledWith('feature');
+    expect(cb.applyBranchUpdate).not.toHaveBeenCalled();
+    expect(cb.renderTimeline).toHaveBeenCalled();
   });
 
   // ── fullsync-request ─────────────────────────────────────────────────────
