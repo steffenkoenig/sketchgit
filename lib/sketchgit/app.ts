@@ -4,6 +4,7 @@ import { WsClient } from './realtime/wsClient';
 import { showToast } from './ui/toast';
 import { AppContext } from './coordinators/appContext';
 import { loadPreferences } from './userPreferences';
+import { isNewDrawingAddress } from './newDrawing';
 import { TimelineCoordinator } from './coordinators/timelineCoordinator';
 import { createPublicAPI } from './appAPI';
 import { setupCollaborationManager } from './appCollaboration';
@@ -11,7 +12,8 @@ import { setupCoordinators } from './appCoordinators';
 import { tlScrollLeft, tlScrollRight } from './appScroll';
 
 export function createSketchGitApp() {
-  const startupPrefs = loadPreferences();
+  // A new drawing has no branch to go back to.
+  const startupPrefs = isNewDrawingAddress() ? null : loadPreferences();
   const git = new GitModel((msg) => showToast(msg, true));
   const ws = new WsClient();
 

@@ -13,6 +13,7 @@ import { AppContext } from './appContext';
 import { BRANCH_COLORS } from '../types';
 import { backgroundForTheme } from '../canvas/canvasBackground';
 import { openModal, closeModal } from '../ui/modals';
+import { isNewDrawingAddress, settleNewDrawingAddress } from '../newDrawing';
 import { loadPreferences, loadLastRoomId, savePreferences } from '../userPreferences';
 
 
@@ -71,8 +72,9 @@ export class CollaborationCoordinator {
     // Use loadLastRoomId() (reads raw storage) rather than prefs.lastRoomId so
     // that returning visitors whose name is not yet saved still re-enter their
     // previous room rather than getting a fresh UUID on every reload.
-    const roomFallback = loadLastRoomId() || uuidv4();
+    const roomFallback = (isNewDrawingAddress() ? '' : loadLastRoomId()) || uuidv4();
     const initialRoom = collab.getRoomFromUrl(roomFallback);
+    settleNewDrawingAddress(initialRoom);
     const inputEl = document.getElementById('remotePeerInput') as HTMLInputElement | null;
     if (inputEl) inputEl.value = initialRoom;
     const myPeerEl = document.getElementById('myPeerId');

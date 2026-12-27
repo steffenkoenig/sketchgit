@@ -1335,7 +1335,7 @@ export class CanvasEngine {
     this.currentTool = t;
     // Reset all tool buttons, then mark the active one.
     // aria-pressed is updated here so assistive tech always reflects the real state.
-    document.querySelectorAll('.tbtn').forEach((b) => {
+    document.querySelectorAll('button.tbtn').forEach((b) => {
       b.classList.remove('on');
       (b as HTMLElement).setAttribute('aria-pressed', 'false');
     });

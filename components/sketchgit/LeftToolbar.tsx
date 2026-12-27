@@ -15,6 +15,7 @@ import { useTranslations } from "next-intl";
 import type { SketchGitCall } from "@/components/sketchgit/types";
 import { showToast } from "@/lib/sketchgit/ui/toast";
 import { NOTICE_EVENT, type Notice } from "@/lib/sketchgit/canvas/notices";
+import { NewDrawingButton } from "./NewDrawingButton";
 
 /** Shows what the canvas has to tell about inserting and saving, which happens outside React. */
 function useCanvasNotices() {
@@ -44,6 +45,8 @@ export const LeftToolbar = React.memo(function LeftToolbar({ call }: LeftToolbar
       aria-label={t("drawingTools")}
       aria-orientation="vertical"
     >
+      <NewDrawingButton call={call} />
+      <div className="tsep" role="separator"></div>
       <button className="tbtn on" id="tselect" onClick={() => call("setTool", "select")} aria-label={t("select")} aria-pressed="false">
         <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="M5 3l14 9-7 1-4 6z"/></svg>
         <span className="tt" aria-hidden="true">{t("select")}</span>

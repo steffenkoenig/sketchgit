@@ -6,7 +6,7 @@
  */
 
 // @vitest-environment jsdom
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { CollaborationCoordinator } from './collaborationCoordinator';
 import type { AppContext } from './appContext';
 
@@ -263,6 +263,29 @@ describe('CollaborationCoordinator', () => {
       (document.getElementById('nameInput') as HTMLInputElement).value = '';
       coord.setName();
       expect(mockSavePreferences).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('?new=1', () => {
+    const visit = (path: string) => window.history.replaceState({}, '', path);
+    const fallbackUsed = () => vi.mocked(ctx.collab.getRoomFromUrl).mock.calls[0][0];
+
+    afterEach(() => visit('/'));
+
+    it('starts a fresh room instead of the last one and writes it into the address', () => {
+      mockLoadLastRoomId.mockReturnValue('my-room');
+      visit('/?new=1');
+      coord.init();
+      expect(fallbackUsed()).toBe('generated-uuid-1234');
+      expect(window.location.search).toBe('?room=room-123');
+    });
+
+    it('prefers a room in the address', () => {
+      mockLoadLastRoomId.mockReturnValue('my-room');
+      visit('/?new=1&room=other');
+      coord.init();
+      expect(fallbackUsed()).toBe('my-room');
+      expect(window.location.search).toBe('?room=room-123');
     });
   });
 });

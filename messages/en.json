@@ -522,5 +522,15 @@
     "saveFile": "Save as file",
     "close": "Close",
     "kept": "Not committed yet. Kept on this device."
+  },
+  "newDrawing": {
+    "button": "New drawing",
+    "message": "You are not signed in. You will find this drawing again only by its link."
+  },
+  "confirmDialog": {
+    "title": "Confirm action",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "copyLink": "Copy link"
   }
 }

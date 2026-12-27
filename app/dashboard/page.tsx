@@ -10,6 +10,7 @@ import { getUserRooms, getUserSubscriptions, type RoomSummary } from "@/lib/db/r
 import { userHasPassword, getTwoFactorStatus } from "@/lib/db/userRepository";
 import { getAuthSession } from "@/lib/authTypes";
 import Link from "next/link";
+import { NEW_DRAWING_URL } from "@/lib/sketchgit/newDrawing";
 import { SignOutButton } from "@/components/auth/SignOutButton";
 import { DeleteAccountButton } from "@/components/auth/DeleteAccountButton";
 import { RenameRoomButton } from "@/components/dashboard/RenameRoomButton";
@@ -103,9 +104,9 @@ function EmptyRoomsState() {
       <div className="text-4xl mb-4">🎨</div>
       <p className="text-slate-400">
         Head to the{" "}
-        <Link href="/" className="text-violet-400 hover:underline">
+        <a href={NEW_DRAWING_URL} className="text-violet-400 hover:underline">
           canvas
-        </Link>{" "}
+        </a>{" "}
         to create your first drawing.
       </p>
     </div>
@@ -186,12 +187,12 @@ function DashboardTitle({ rooms }: { rooms: RoomSummary[] }) {
         </p>
       </div>
 
-      <Link
-        href="/"
+      <a
+        href={NEW_DRAWING_URL}
         className="px-4 py-2 rounded-lg bg-violet-600 hover:bg-violet-500 text-white text-sm font-medium transition-colors"
       >
         + New Drawing
-      </Link>
+      </a>
     </div>
   );
 }

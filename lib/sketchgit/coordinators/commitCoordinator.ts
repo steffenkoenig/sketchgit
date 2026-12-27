@@ -16,6 +16,7 @@ import { AppContext } from './appContext';
 import type { CompareRequest } from '../types';
 import { showToast } from '../ui/toast';
 import { openModal, closeModal } from '../ui/modals';
+import { openNewDrawing } from '../newDrawing';
 
 export class CommitCoordinator {
   /** SHA of the commit whose popup is currently open; null when closed. */
@@ -219,13 +220,34 @@ export class CommitCoordinator {
    * Open the accessible confirm modal (replaces window.confirm()).
    * `onResult` is called with `true` when confirmed, `false` when cancelled.
    */
-  showConfirm(message: string, confirmLabel: string, onResult: (ok: boolean) => void): void {
+  showConfirm(
+    message: string,
+    confirmLabel: string,
+    onResult: (ok: boolean) => void,
+    { canCopyLink = false }: { canCopyLink?: boolean } = {},
+  ): void {
     const msgEl = document.getElementById('confirmModalMessage');
     if (msgEl) msgEl.textContent = message;
     const okBtn = document.getElementById('confirmModalOkBtn');
     if (okBtn) okBtn.textContent = confirmLabel;
+    const copyBtn = document.getElementById('confirmModalCopyBtn');
+    if (copyBtn) copyBtn.hidden = !canCopyLink;
     this.pendingConfirm = onResult;
     openModal('confirmModal');
+  }
+
+  /**
+   * Somebody who is not signed in finds a drawing again only by its link, so ask before leaving one
+   * that has something in it. Uncommitted changes need no question: they stay as a draft.
+   */
+  askNewDrawing(texts: { message: string; confirmLabel: string }): void {
+    const { canvas, git } = this.ctx;
+    const { objects = [] } = JSON.parse(canvas.getCanvasData()) as { objects?: unknown[] };
+    if (objects.length === 0 && Object.keys(git.commits).length <= 1) {
+      openNewDrawing();
+      return;
+    }
+    this.showConfirm(texts.message, texts.confirmLabel, (ok) => { if (ok) openNewDrawing(); }, { canCopyLink: true });
   }
 
   /** Called when the user clicks the Confirm button in the confirm modal. */

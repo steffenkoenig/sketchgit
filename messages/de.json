@@ -522,5 +522,15 @@
     "saveFile": "Als Datei speichern",
     "close": "Schließen",
     "kept": "Noch nicht committet. Auf diesem Gerät gesichert."
+  },
+  "newDrawing": {
+    "button": "Neue Zeichnung",
+    "message": "Du bist nicht angemeldet. Du findest diese Zeichnung nur über ihren Link wieder."
+  },
+  "confirmDialog": {
+    "title": "Aktion bestätigen",
+    "cancel": "Abbrechen",
+    "confirm": "Bestätigen",
+    "copyLink": "Link kopieren"
   }
 }
