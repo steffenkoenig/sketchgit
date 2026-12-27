@@ -6,6 +6,54 @@ This changelog is maintained automatically by [Release Please](https://github.co
 Once this release automation is active, every `feat:`, `fix:`, `perf:`, and `refactor:` commit merged to `main` will
 automatically appear here when the next Release Please PR is merged.
 
+## [0.12.0](https://github.com/steffenkoenig/sketchgit/compare/sketchgit-next-v0.11.2...sketchgit-next-v0.12.0) (2026-12-27)
+
+
+### Features
+
+* [milestone 2.0] Implement Two-Factor Authentication via Email ([#457](https://github.com/steffenkoenig/sketchgit/issues/457)) ([4535c61](https://github.com/steffenkoenig/sketchgit/commit/4535c61245a7eee443a6ed30a8029f41948e899c))
+* **branches:** delete branches ([#482](https://github.com/steffenkoenig/sketchgit/issues/482)) ([b92e48a](https://github.com/steffenkoenig/sketchgit/commit/b92e48a29097ac5e7e2b312b3aafd15e738bb60c))
+* **canvas:** bring back unsaved changes ([#491](https://github.com/steffenkoenig/sketchgit/issues/491)) ([05032f0](https://github.com/steffenkoenig/sketchgit/commit/05032f02b9a989c60f0caa47d332e7f21735fd55))
+* **canvas:** choose the background, and start light in the light theme ([#474](https://github.com/steffenkoenig/sketchgit/issues/474)) ([40c9eed](https://github.com/steffenkoenig/sketchgit/commit/40c9eed5df4004fd2cb99bb1a63c5f8652daf4cc))
+* **canvas:** copy, cut, paste and duplicate objects ([#478](https://github.com/steffenkoenig/sketchgit/issues/478)) ([10ea891](https://github.com/steffenkoenig/sketchgit/commit/10ea8910ac64a30f2458496a90cf9c493487bdde))
+* **canvas:** insert pictures ([#479](https://github.com/steffenkoenig/sketchgit/issues/479)) ([4b14e72](https://github.com/steffenkoenig/sketchgit/commit/4b14e72eb8c55ddff2d84ae2e938ed03a3a7295a))
+* **canvas:** save a drawing as a file and insert it again ([#484](https://github.com/steffenkoenig/sketchgit/issues/484)) ([e628b87](https://github.com/steffenkoenig/sketchgit/commit/e628b87405bf8bf548cf105757d046ceda46737c))
+* **canvas:** show the whole drawing with one key or click ([#480](https://github.com/steffenkoenig/sketchgit/issues/480)) ([bab549e](https://github.com/steffenkoenig/sketchgit/commit/bab549ec34442f69c282902e12e3a9583db552f9))
+* **comments:** comment on a place in the drawing ([#483](https://github.com/steffenkoenig/sketchgit/issues/483)) ([ed14683](https://github.com/steffenkoenig/sketchgit/commit/ed146831da90e4fcc22e05e295ab6de7cb0aa3b2))
+* **rooms:** let owners make a room private ([#488](https://github.com/steffenkoenig/sketchgit/issues/488)) ([7b39bdd](https://github.com/steffenkoenig/sketchgit/commit/7b39bdd70ab0855843c3426ff17c13a87c5d6856))
+* **rooms:** show a room's activity ([#489](https://github.com/steffenkoenig/sketchgit/issues/489)) ([178f81b](https://github.com/steffenkoenig/sketchgit/commit/178f81be816efd369ed2931e41d3ded51121b080))
+* **rooms:** start a new drawing ([#493](https://github.com/steffenkoenig/sketchgit/issues/493)) ([d219e9c](https://github.com/steffenkoenig/sketchgit/commit/d219e9c4af4d7c9b40f3f380fe8e12562877b160))
+* **timeline:** show what a commit changed ([#481](https://github.com/steffenkoenig/sketchgit/issues/481)) ([331eae9](https://github.com/steffenkoenig/sketchgit/commit/331eae9a1646f7af43f7d81b3f89140f4c6f9eb4))
+
+
+### Bug Fixes
+
+* **auth:** make e-mail 2FA work and close its bypasses ([#466](https://github.com/steffenkoenig/sketchgit/issues/466)) ([c86d99a](https://github.com/steffenkoenig/sketchgit/commit/c86d99ac721a08b3231ee3b75dc847888964f302))
+* **canvas:** keep strokes visible after drawing an arrow ([#472](https://github.com/steffenkoenig/sketchgit/issues/472)) ([8dd75ff](https://github.com/steffenkoenig/sketchgit/commit/8dd75ffafc0483d9442358e5a930174c0d35139c))
+* **canvas:** translate picture messages and tool labels, test inserting in a shared room ([#485](https://github.com/steffenkoenig/sketchgit/issues/485)) ([fdf9b6d](https://github.com/steffenkoenig/sketchgit/commit/fdf9b6d5b61da29ce8d2e2e14c0c84b66b95dea2))
+* **collab:** keep commits made at the same time, and store rollbacks ([#476](https://github.com/steffenkoenig/sketchgit/issues/476)) ([95dbaa0](https://github.com/steffenkoenig/sketchgit/commit/95dbaa02f1953f61402ca177cad8c299109ce693))
+* **collab:** save and share commits without a live connection ([#475](https://github.com/steffenkoenig/sketchgit/issues/475)) ([794383e](https://github.com/steffenkoenig/sketchgit/commit/794383e460cba3180d2e8edba71fe05243998896))
+* **deps:** update dependencies and fix reachable security advisories ([#467](https://github.com/steffenkoenig/sketchgit/issues/467)) ([b5be6ad](https://github.com/steffenkoenig/sketchgit/commit/b5be6add9b09cbb1de51bdfd77401fd8f49ddfe2))
+* **docker:** include the pinned Prisma CLI in the image ([#470](https://github.com/steffenkoenig/sketchgit/issues/470)) ([3e07d4f](https://github.com/steffenkoenig/sketchgit/commit/3e07d4f9185e7779f04fb514dde75fd3aaa3d64b))
+* **export:** restrict image sources and bound rendering ([#468](https://github.com/steffenkoenig/sketchgit/issues/468)) ([98d495c](https://github.com/steffenkoenig/sketchgit/commit/98d495cb818e4ee6c58064e3ed697c7097c46a1a))
+* **export:** show the labels of Mermaid diagrams, run the browser tests in CI ([#477](https://github.com/steffenkoenig/sketchgit/issues/477)) ([29e2f08](https://github.com/steffenkoenig/sketchgit/commit/29e2f087d8e81d8253bd772898eca47b61909efb))
+* keep large drafts on reload, and stop four browser tests failing at random ([#492](https://github.com/steffenkoenig/sketchgit/issues/492)) ([778cae8](https://github.com/steffenkoenig/sketchgit/commit/778cae8f9fd905bd19f6d19ff42fc3a2d85d7098))
+* **realtime:** keep WebSocket connections open when self-hosting ([#469](https://github.com/steffenkoenig/sketchgit/issues/469)) ([a3077e7](https://github.com/steffenkoenig/sketchgit/commit/a3077e748604f76a5187357b558a19dc0cb6bb8c))
+* **rooms:** apply share links in the same way to every request ([#487](https://github.com/steffenkoenig/sketchgit/issues/487)) ([416e633](https://github.com/steffenkoenig/sketchgit/commit/416e63341cfb3007f1ab1832912968e65d4a8ae6))
+* **rooms:** keep drawings that are in use ([#490](https://github.com/steffenkoenig/sketchgit/issues/490)) ([287345b](https://github.com/steffenkoenig/sketchgit/commit/287345b13d78584c1969eb830df39f2a1c4a4772))
+* **rooms:** treat the creator as owner and find new rooms at once ([#486](https://github.com/steffenkoenig/sketchgit/issues/486)) ([12f1422](https://github.com/steffenkoenig/sketchgit/commit/12f142286eee9b9169ac93b9648c75c0a9c82dae))
+* **security:** send the CSP on all pages and count requests per client ([#471](https://github.com/steffenkoenig/sketchgit/issues/471)) ([cd7fba5](https://github.com/steffenkoenig/sketchgit/commit/cd7fba50adbf40e3aa1d91a4fe9ac799cb2bee47))
+
+
+### Refactoring
+
+* [structure] Decompose monolithic snapping logic from canvasEngine into snappingLogic ([#456](https://github.com/steffenkoenig/sketchgit/issues/456)) ([703769e](https://github.com/steffenkoenig/sketchgit/commit/703769e502f11c518799fd1096fbc2af647f6a64))
+
+
+### Documentation
+
+* add implementation plans for new canvas features ([f53962e](https://github.com/steffenkoenig/sketchgit/commit/f53962e296b7ced8fe38696d135c26158bdeefea))
+
 ## [0.11.2](https://github.com/steffenkoenig/sketchgit/compare/sketchgit-next-v0.11.1...sketchgit-next-v0.11.2) (2026-09-15)
 
 
