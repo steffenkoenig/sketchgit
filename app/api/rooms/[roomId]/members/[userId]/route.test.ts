@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/db/roomRepository", () => ({
+  isRoomDeleted: vi.fn(),
   resolveRoomId: vi.fn(),
   checkRoomAccess: vi.fn(),
   setRoomMemberRole: vi.fn(),

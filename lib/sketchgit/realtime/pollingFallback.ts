@@ -49,7 +49,7 @@ export interface PollingOptions {
 
 /** The reasons as the socket names them. */
 const DENIAL_REASONS: Record<string, string> = {
-  ROOM_PASSWORD_REQUIRED: 'PASSWORD_REQUIRED', UNAUTHENTICATED: 'PRIVATE_ROOM',
+  ROOM_PASSWORD_REQUIRED: 'PASSWORD_REQUIRED', UNAUTHENTICATED: 'PRIVATE_ROOM', ROOM_DELETED: 'ROOM_DELETED',
 };
 
 /** Answer of a request: the data, or null when there is nothing (new). */
@@ -175,7 +175,7 @@ export class PollingFallback {
       return null;
     }
     logger.warn({ status: res.status }, '[PollingFallback] Failed to poll commits');
-    if (res.status === 401 || res.status === 403) {
+    if (res.status === 401 || res.status === 403 || res.status === 410) {
       this.stop();
       const body = (await res.json().catch(() => null)) as { code?: string } | null;
       this.options.onDenied?.(DENIAL_REASONS[body?.code ?? ''] ?? 'NOT_A_MEMBER');

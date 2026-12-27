@@ -8,6 +8,7 @@ vi.mock('@/lib/db/roomRepository', async (importOriginal) => ({
 }));
 vi.mock('@/lib/db/prisma', () => {
   const client = {
+    deletedRoom: { findUnique: vi.fn() },
     room: {
       findUnique: vi.fn(),
       update: vi.fn(),

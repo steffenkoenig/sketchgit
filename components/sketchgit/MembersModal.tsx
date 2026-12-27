@@ -10,6 +10,7 @@
 
 import { useState, useEffect, useCallback } from "react";
 import { useTranslations } from "next-intl";
+import { useRoomInfo } from "./useRoomInfo";
 
 type MemberRole = "OWNER" | "EDITOR" | "COMMITTER" | "VIEWER";
 
@@ -41,6 +42,7 @@ export function MembersModal({ isOpen, onClose, roomId }: MembersModalProps) {
     [t],
   );
 
+  const { info } = useRoomInfo(roomId, isOpen);
   const [members, setMembers] = useState<RoomMember[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -107,6 +109,7 @@ export function MembersModal({ isOpen, onClose, roomId }: MembersModalProps) {
     >
       <div className="modal" style={{ maxWidth: "540px" }}>
         <h2 id="membersModalTitle">{t("modal.members.title")}</h2>
+        {typeof info === "object" && info?.name && <p className="modal-room-name">{info.name}</p>}
 
         {loading && <p>{t("modal.members.loading")}</p>}
         {error && (

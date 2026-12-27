@@ -11,6 +11,7 @@ import type { DraftCoordinator } from './coordinators/draftCoordinator';
 import { savePreferences, setBranchInUrl } from './userPreferences';
 import { getQueuedActions } from './offline/offlineDb';
 import { removeRoomDrafts } from './offline/drafts';
+import { forgetRoom } from './localData';
 import { isOnline, onNetworkStatusChange } from './offline/networkStatus';
 
 /**
@@ -180,6 +181,11 @@ export function setupCollaborationManager(
     onAccessDenied: (reason, roomId) => {
       // Without a session (PRIVATE_ROOM) the person can sign in again; their draft waits for that.
       if (reason === 'NOT_A_MEMBER') void removeRoomDrafts(roomId);
+      if (reason === 'ROOM_DELETED') {
+        // Writing stops first, so that nothing is stored again after it has been removed.
+        getDrafts().forget(roomId);
+        void forgetRoom(roomId);
+      }
       if (reason !== 'PASSWORD_REQUIRED') {
         document.dispatchEvent(new CustomEvent(ACCESS_DENIED, { detail: { reason } }));
         return;

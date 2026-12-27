@@ -1,111 +1,60 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
+import { screen, fireEvent, waitFor, cleanup } from '@testing-library/react';
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { RenameRoomButton } from './RenameRoomButton';
+import { renderWithMessages } from '@/lib/test/renderWithMessages';
+
+const refresh = vi.fn();
+vi.mock('next/navigation', () => ({ useRouter: () => ({ refresh }) }));
+
+function open() {
+  renderWithMessages(<RenameRoomButton roomId="room-1" currentName="Kitchen" title="Kitchen" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Rename “Kitchen”' }));
+  return screen.getByLabelText('Name') as HTMLInputElement;
+}
 
 describe('RenameRoomButton', () => {
-  const mockReload = vi.fn();
   const mockFetch = vi.fn();
 
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.stubGlobal('fetch', mockFetch);
-    Object.defineProperty(window, 'location', {
-      configurable: true,
-      value: { reload: mockReload },
-    });
   });
 
   afterEach(() => {
-    vi.restoreAllMocks();
-    mockReload.mockClear();
     cleanup();
+    vi.unstubAllGlobals();
   });
 
-  it('renders nothing if not owner', () => {
-    const { container } = render(
-      <RenameRoomButton roomId="room-1" currentSlug="old-slug" isOwner={false} />
-    );
-    expect(container.firstChild).toBeNull();
-  });
-
-  it('renders edit button if owner', () => {
-    render(<RenameRoomButton roomId="room-1" currentSlug="old-slug" isOwner={true} />);
-    expect(screen.getByRole('button', { name: /rename room old-slug/i })).toBeTruthy();
-  });
-
-  it('enters editing mode and can be canceled', () => {
-    render(<RenameRoomButton roomId="room-1" currentSlug="old-slug" isOwner={true} />);
-    fireEvent.click(screen.getByRole('button', { name: /rename room old-slug/i }));
-
-    expect(screen.getByPlaceholderText('e.g. my-project')).toBeTruthy();
-    expect(screen.getByRole('button', { name: /save/i })).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: /cancel/i }));
-    expect(screen.queryByPlaceholderText('e.g. my-project')).toBeFalsy();
-  });
-
-  it('submits successfully and reloads', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: true,
-      json: async () => ({ message: 'success' }),
-    });
-
-    render(<RenameRoomButton roomId="room-1" currentSlug="old-slug" isOwner={true} />);
-    fireEvent.click(screen.getByRole('button', { name: /rename room old-slug/i }));
-
-    const input = screen.getByPlaceholderText('e.g. my-project');
-    fireEvent.change(input, { target: { value: 'new-slug' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /^save/i }));
-
-    expect(mockFetch).toHaveBeenCalledWith('/api/rooms/room-1', {
+  it('saves the name with Enter and gives the focus back', async () => {
+    mockFetch.mockResolvedValue({ ok: true });
+    const input = open();
+    expect(input.value).toBe('Kitchen');
+    fireEvent.change(input, { target: { value: 'Küche' } });
+    fireEvent.submit(input.closest('form')!);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(mockFetch).toHaveBeenCalledWith('/api/rooms/room-1', expect.objectContaining({
       method: 'PATCH',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ slug: 'new-slug' }),
-    });
-
-    await waitFor(() => {
-      expect(mockReload).toHaveBeenCalled();
-    });
+      body: JSON.stringify({ name: 'Küche' }),
+    }));
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename “Kitchen”' }));
   });
 
-  it('displays error on failed submission', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      json: async () => ({ message: 'Slug already taken' }),
-    });
-
-    render(<RenameRoomButton roomId="room-1" currentSlug="old-slug" isOwner={true} />);
-    fireEvent.click(screen.getByRole('button', { name: /rename room old-slug/i }));
-
-    const input = screen.getByPlaceholderText('e.g. my-project');
-    fireEvent.change(input, { target: { value: 'new-slug' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /^save/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Slug already taken')).toBeTruthy();
-    });
-    expect(mockReload).not.toHaveBeenCalled();
+  it('cancels with Escape without asking the server', () => {
+    fireEvent.keyDown(open(), { key: 'Escape' });
+    expect(screen.queryByLabelText('Name')).toBeNull();
+    expect(mockFetch).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Rename “Kitchen”' }));
   });
 
-  it('displays default error on failed submission with no message', async () => {
-    mockFetch.mockResolvedValueOnce({
-      ok: false,
-      json: async () => ({}),
-    });
-
-    render(<RenameRoomButton roomId="room-1" currentSlug="old-slug" isOwner={true} />);
-    fireEvent.click(screen.getByRole('button', { name: /rename room old-slug/i }));
-
-    const input = screen.getByPlaceholderText('e.g. my-project');
-    fireEvent.change(input, { target: { value: 'new-slug' } });
-
-    fireEvent.click(screen.getByRole('button', { name: /^save/i }));
-
-    await waitFor(() => {
-      expect(screen.getByText('Failed to save slug.')).toBeTruthy();
-    });
-    expect(mockReload).not.toHaveBeenCalled();
+  it.each([
+    ['the server refuses', () => mockFetch.mockResolvedValue({ ok: false }), 'The name could not be saved.'],
+    ['there is no connection', () => mockFetch.mockRejectedValue(new Error('offline')), 'No connection. Please try again.'],
+  ])('says so when %s, and keeps the field', async (_case, arrange, text) => {
+    arrange();
+    const input = open();
+    fireEvent.submit(input.closest('form')!);
+    expect((await screen.findByRole('alert')).textContent).toBe(text);
+    expect(refresh).not.toHaveBeenCalled();
   });
 });

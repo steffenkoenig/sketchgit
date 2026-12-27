@@ -7,6 +7,7 @@ import { NextRequest } from "next/server";
 vi.mock("@/lib/auth", () => ({ auth: vi.fn() }));
 vi.mock("@/lib/authTypes", () => ({ getAuthSession: vi.fn() }));
 vi.mock("@/lib/db/roomRepository", () => ({
+  isRoomDeleted: vi.fn(),
   resolveRoomId: vi.fn(async (id: string) => id),
   checkRoomAccess: vi.fn(),
   getRoomSubscription: vi.fn(),

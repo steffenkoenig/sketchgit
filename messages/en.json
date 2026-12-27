@@ -238,6 +238,8 @@
   "accessNotice": {
     "title": "This room is private",
     "text": "Only members and people with a share link can open it. You do not see changes by others, and yours are not saved. Ask the owner of the room for a share link.",
+    "deleted": "This drawing was deleted.",
+    "newDrawing": "New drawing",
     "signIn": "Sign in if you are a member"
   },
   "collab": {
@@ -404,6 +406,7 @@
     "SHARE_LINK_EXHAUSTED": "This share link has reached its use limit.",
     "SHARE_LINK_INVALID": "This share link is invalid or has been revoked.",
     "SHARE_LINK_FORBIDDEN": "Your share link does not grant permission for this action.",
+    "ROOM_DELETED": "This drawing was deleted.",
     "ROOM_PASSWORD_REQUIRED": "This room is password-protected.",
     "ROOM_PASSWORD_INCORRECT": "Incorrect password. Please try again.",
     "ROOM_NOT_PASSWORD_PROTECTED": "This room is not password-protected.",
@@ -532,5 +535,72 @@
     "cancel": "Cancel",
     "confirm": "Confirm",
     "copyLink": "Copy link"
+  },
+  "dashboard": {
+    "title": "My drawings",
+    "canvas": "Canvas",
+    "newDrawing": "New drawing",
+    "count": "{count, plural, one {# drawing} other {# drawings}}",
+    "empty": "You have no drawings yet.",
+    "untitled": "Untitled drawing, {date}",
+    "unknownDrawing": "Untitled drawing",
+    "commits": "{count, plural, one {# commit} other {# commits}}",
+    "public": "Public",
+    "private": "Private",
+    "updated": "Updated {when}",
+    "roles": {
+      "OWNER": "owner",
+      "EDITOR": "editor",
+      "COMMITTER": "committer",
+      "VIEWER": "viewer"
+    },
+    "rename": "Rename",
+    "renameLabel": "Rename “{name}”",
+    "name": "Name",
+    "save": "Save",
+    "saving": "Saving…",
+    "cancel": "Cancel",
+    "renameFailed": "The name could not be saved.",
+    "offline": "No connection. Please try again.",
+    "delete": {
+      "button": "Delete",
+      "label": "Delete “{name}”",
+      "question": "Delete “{name}” with all its versions? It cannot be restored.",
+      "people": "{count, plural, one {# person has} other {# people have}} access.",
+      "others": "It disappears for everybody, also for people who have it open. Its share links stop working.",
+      "confirm": "Delete drawing",
+      "busy": "Deleting…",
+      "failed": "The drawing could not be deleted."
+    },
+    "leave": {
+      "button": "Leave",
+      "label": "Leave “{name}”",
+      "question": "Leave “{name}”?",
+      "others": "It disappears from your list; the others keep it. If it is private, you need a new invitation to open it again.",
+      "confirm": "Leave drawing",
+      "busy": "Leaving…",
+      "failed": "You could not leave the drawing."
+    },
+    "subscriptions": "My email subscriptions",
+    "digest": "{frequency, select, HOURLY {hourly digest} other {daily digest}}",
+    "unsubscribe": "Unsubscribe",
+    "unsubscribeLabel": "Unsubscribe from “{name}”",
+    "removing": "Removing…",
+    "signOut": "Sign out",
+    "account": {
+      "button": "Delete account",
+      "buttonLabel": "Delete your account permanently",
+      "dialogLabel": "Confirm account deletion",
+      "title": "Delete your account?",
+      "permanent": "This cannot be undone.",
+      "drawings": "Your drawings are not deleted with your account. They are no longer linked to you and may be removed after a long time without use. To remove them, delete them first.",
+      "password": "Confirm with your password",
+      "understand": "I understand that my account will be deleted.",
+      "cancel": "Cancel",
+      "confirm": "Delete permanently",
+      "deleting": "Deleting…",
+      "failed": "The account could not be deleted.",
+      "wrongPassword": "Incorrect password."
+    }
   }
 }

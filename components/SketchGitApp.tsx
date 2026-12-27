@@ -51,6 +51,7 @@ import { ConflictModal } from "./sketchgit/modals/ConflictModal";
 import { NameModal } from "./sketchgit/modals/NameModal";
 import { ConfirmModal } from "./sketchgit/modals/ConfirmModal";
 import type { SketchGitAppApi } from "./sketchgit/types";
+import { useRoomTitle } from "./sketchgit/useRoomTitle";
 
 export default function SketchGitApp() {
   const appRef = useRef<SketchGitAppApi | null>(null);
@@ -59,6 +60,7 @@ export default function SketchGitApp() {
   const { data: session, status } = useSession();
   // P050 – access the pre-loaded translation catalogue
   const t = useTranslations();
+  useRoomTitle();
 
   // ── Share modal state ──────────────────────────────────────────────────────
   // Opened from the topbar "Share" button (no pre-fill) or from the commit

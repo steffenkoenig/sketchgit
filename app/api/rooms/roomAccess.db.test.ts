@@ -29,6 +29,7 @@ interface Row {
 
 const id = randomUUID().slice(0, 8);
 const roomId = `private-${id}`;
+const roomName = `secret-name-${id}`;
 const newSha = () => randomUUID().replaceAll("-", "");
 const [BASE, MAIN, FEATURE] = [newSha(), newSha(), newSha()];
 const clientId = "client";
@@ -89,7 +90,14 @@ const ROWS: Row[] = [
   { route: "share-links/[linkId]", method: "DELETE", params: { linkId: "none" }, answers: OWN(404) },
   { route: "", method: "GET", answers: READ_PART },
   { route: "", method: "PATCH", what: "who can open it", body: () => ({ isPublic: false }), answers: OWN(200) },
-  { route: "", method: "PATCH", what: "its name", body: () => ({ slug: null }), answers: OWN(200) },
+  { route: "", method: "PATCH", what: "its address", body: () => ({ slug: null }), answers: OWN(200) },
+  { route: "", method: "PATCH", what: "its name", body: () => ({ name: roomName }), answers: OWN(200) },
+];
+
+/** These take people or the room away, so they are asked at the end, and whoever may do it comes last. */
+const LAST_ROWS: Row[] = [
+  { route: "members/me", method: "DELETE", answers: "409 204 204 204  404 401 401 401  404 401" },
+  { route: "", method: "DELETE", answers: OWN(204) },
 ];
 
 const folder = join(process.cwd(), "app/api/rooms/[roomId]");
@@ -123,6 +131,9 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     return { shas: original.sort(), branches: Object.keys(branches).sort() };
   };
 
+  const share = async (data: object) =>
+    (await prisma.shareLink.create({ data: { token: randomUUID(), roomId, permission: "VIEW", ...data } })).id;
+
   beforeAll(async () => {
     vi.stubEnv("AUTH_SECRET", "test-secret");
     for (const who of ["owner", "editor", "committer", "viewer", "signedInGuest", "stranger"] as const) {
@@ -131,7 +142,7 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     const roles = { editor: "EDITOR", committer: "COMMITTER", viewer: "VIEWER" } as const;
     await prisma.room.create({
       data: {
-        id: roomId, slug: `slug-${id}`, ownerId: users.owner, isPublic: false,
+        id: roomId, slug: `slug-${id}`, name: roomName, ownerId: users.owner, isPublic: false,
         memberships: { create: Object.entries(roles).map(([who, role]) => ({ userId: users[who as Who]!, role })) },
         branches: { create: [{ name: "main", headSha: MAIN }, { name: "feature", headSha: FEATURE }] },
         state: { create: { headBranch: "main", headSha: MAIN } },
@@ -143,8 +154,6 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
         data: { sha, roomId, parentSha, parents: parentSha ? [parentSha] : [], branch, message: sha, canvasJson: { objects: [] } },
       });
     }
-    const share = async (data: object) =>
-      (await prisma.shareLink.create({ data: { token: randomUUID(), roomId, permission: "VIEW", ...data } })).id;
     links.guest = await share({ scope: "ROOM" });
     links.signedInGuest = links.guest;
     links.branchGuest = await share({ scope: "BRANCH", branches: ["feature"], permission: "ADMIN" });
@@ -153,6 +162,7 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
   afterAll(async () => {
     vi.unstubAllEnvs();
     await prisma.room.deleteMany({ where: { id: roomId } });
+    await prisma.deletedRoom.deleteMany({ where: { id: { in: [roomId, `slug-${id}`] } } });
     await prisma.user.deleteMany({ where: { id: { in: Object.values(users) } } });
     await prisma.$disconnect();
   });
@@ -162,7 +172,7 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     const routes = files.flatMap((file) =>
       [...readFileSync(join(folder, file), "utf8").matchAll(/^export async function (GET|POST|PUT|PATCH|DELETE)/gm)]
         .map(([, method]) => `${method} ${file.replace(/\/?route\.ts$/, "")}`));
-    const asked = [...ROWS.map(({ route, method }) => `${method} ${route}`), "DELETE share-links"];
+    const asked = [...[...ROWS, ...LAST_ROWS].map(({ route, method }) => `${method} ${route}`), "DELETE share-links"];
     expect([...new Set(asked)].sort()).toEqual(routes.sort());
   });
 
@@ -179,7 +189,7 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     for (const who of WHO) {
       const res = await ask(who, row);
       answers.push(String(res.status));
-      if (who === "stranger" || who === "nobody") expect(await res.text()).not.toMatch(new RegExp(`slug-|${MAIN}|${FEATURE}`));
+      if (who === "stranger" || who === "nobody") expect(await res.text()).not.toMatch(new RegExp(`slug-|secret-name|${MAIN}|${FEATURE}`));
     }
     expect(answers).toEqual(row.answers.split(/\s+/));
   });
@@ -225,7 +235,7 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     const context = { params: Promise.resolve({ roomId: `${roomId}-open` }) };
     vi.mocked(auth as () => Promise<unknown>).mockResolvedValue({ user: { id: users.editor } });
     const request = (init?: { method: string; body: string }) => new NextRequest("http://localhost/api/rooms/x", init);
-    expect(await (await route.GET(request(), context)).json()).toEqual({ isPublic: true, hasOwner: false, isOwner: false });
+    expect(await (await route.GET(request(), context)).json()).toEqual({ name: null, isPublic: true, hasOwner: false, isOwner: false });
     expect((await route.PATCH(request({ method: "PATCH", body: '{"isPublic":false}' }), context)).status).toBe(403);
     await prisma.room.delete({ where: { id: `${roomId}-open` } });
   });
@@ -236,7 +246,8 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     await upsertRoomSubscription(roomId, users.viewer!, "HOURLY");
     const due = (await getDueSubscriptions("HOURLY", new Date())).filter((entry) => entry.roomId === roomId);
     expect(due.map(({ userId }) => userId)).toEqual([users.viewer]);
-    expect(await getUserSubscriptions(users.stranger!)).toMatchObject([{ roomId, roomSlug: null }]);
+    expect(await getUserSubscriptions(users.stranger!)).toMatchObject([{ roomId, roomSlug: null, roomName: null }]);
+    expect(await getUserSubscriptions(users.viewer!)).toMatchObject([{ roomId, roomName }]);
   });
 
   it("asks owners by membership for the password once", async () => {
@@ -260,5 +271,37 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     expect([await read("branchGuest"), await read("commitGuest")]).toEqual([401, 200]);
     expect((await ask("owner", { route: "share-links", method: "DELETE" })).status).toBe(200);
     expect([await read("commitGuest"), await read("guest"), await read("signedInGuest")]).toEqual([401, 401, 403]);
+  });
+
+  it("lets members leave and only the owner delete, and tells nobody else the name", async () => {
+    // The earlier tests have changed a role and ended the links.
+    await prisma.roomMembership.update({ where: { roomId_userId: { roomId, userId: users.editor! } }, data: { role: "EDITOR" } });
+    links.guest = links.signedInGuest = await share({ scope: "ROOM" });
+    links.branchGuest = await share({ scope: "BRANCH", branches: ["feature"], permission: "ADMIN" });
+    links.commitGuest = await share({ scope: "COMMIT", commitSha: FEATURE });
+
+    for (const row of [...LAST_ROWS].reverse()) {
+      // Deleting is asked first: whoever is refused it must still be a member afterwards.
+      const answers: Partial<Record<Who, string>> = {};
+      for (const who of [...WHO].reverse()) {
+        if (row.route === "" && who === "owner") continue;
+        const res = await ask(who, row);
+        answers[who] = String(res.status);
+        expect(await res.text()).not.toContain(roomName);
+      }
+      const expected = row.answers.split(/\s+/);
+      WHO.forEach((who, index) => { if (answers[who]) expect([who, answers[who]]).toEqual([who, expected[index]]); });
+    }
+    // Who has left a private room is a stranger to it.
+    for (const who of ["editor", "committer", "viewer"] as const) {
+      const res = await ask(who, { route: "", method: "GET" });
+      expect(res.status).toBe(403);
+      expect(await res.text()).not.toContain(roomName);
+    }
+
+    expect((await ask("owner", { route: "", method: "DELETE" })).status).toBe(204);
+    expect((await ask("owner", { route: "", method: "DELETE" })).status).toBe(404);
+    expect((await ask("owner", { route: "commits", method: "POST", body: newCommit("main", MAIN) })).status).toBe(410);
+    expect(await prisma.room.findUnique({ where: { id: roomId } })).toBeNull();
   });
 });

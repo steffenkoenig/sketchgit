@@ -2,11 +2,12 @@
  * PATCH /api/rooms/[roomId]
  *
  * P049 – Set or clear a memorable slug for a room.
+ * Give the drawing a name people read (`name`).
  * P093 – Set, change, or clear a room password.
  * Open the room to everyone who has the address, or only to members and people with a share link.
  * Only the room owner (or a user with OWNER membership role) may update them. A room without an owner stays public.
  *
- * Body: { slug?: string | null, password?: string | null, isPublic?: boolean }
+ * Body: { name?: string | null, slug?: string | null, password?: string | null, isPublic?: boolean }
  *   - slug must be 3–50 lowercase alphanumeric + hyphens, no leading/trailing hyphens.
  *   - slug: null clears the slug.
  *   - password: a string (4–200 chars) sets/changes the password; null clears
@@ -24,6 +25,8 @@ import { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
 import { getRoomSettings, updateRoomSlug, setRoomPassword, setRoomVisibility, appendRoomEvent } from "@/lib/db/roomRepository";
+import { deleteRoom, setRoomName } from "@/lib/db/roomLifecycle";
+import { RoomNameSchema } from "@/lib/api/roomName";
 import { hashPassword } from "@/lib/passwordHashing";
 import { mutableHeaders } from "@/lib/api/cacheHeaders";
 import { accessRoom } from "@/lib/server/requestAccess";
@@ -48,6 +51,7 @@ export const PatchRoomSchema = z.object({
     .nullable()
     .optional(),
   isPublic: z.boolean().optional(),
+  name: RoomNameSchema.optional(),
 });
 
 /**
@@ -89,7 +93,12 @@ export async function PATCH(
     return apiError(ApiErrorCode.VALIDATION_ERROR, "No fields to update", 422);
   }
 
-  const responseExtra: { passwordProtected?: boolean; isPublic?: boolean } = {};
+  const responseExtra: { passwordProtected?: boolean; isPublic?: boolean; name?: string | null } = {};
+
+  if (v.data.name !== undefined) {
+    await setRoomName(roomId, v.data.name);
+    responseExtra.name = v.data.name;
+  }
 
   if (v.data.isPublic !== undefined) {
     if (await setRoomVisibility(roomId, v.data.isPublic)) {
@@ -120,4 +129,23 @@ export async function PATCH(
     }
     return apiError(ApiErrorCode.INTERNAL_ERROR, "Internal server error", 500);
   }
+}
+
+/**
+ * DELETE /api/rooms/[roomId] – the owner deletes the drawing with all its versions. Everybody who has
+ * it open is told and disconnected, and its address cannot be used for a new one.
+ */
+export async function DELETE(
+  req: NextRequest,
+  { params }: { params: Promise<{ roomId: string }> },
+) {
+  const access = await accessRoom(req, (await params).roomId, { needs: "own" });
+  if (access.refusal) {
+    // Deleted already: there is nothing to delete.
+    return access.refusal.status === 410 ? apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404) : access.refusal;
+  }
+  await deleteRoom(access.roomId);
+  // Every connection is checked again, finds the room deleted and is closed.
+  broadcastToRoom(access.roomId, { type: "access-changed" });
+  return new NextResponse(null, { status: 204 });
 }

@@ -55,6 +55,7 @@ export const ApiErrorCode = {
   // ROOM_PASSWORD_INCORRECT: returned only by the unlock route itself, after
   //   a submitted password fails verification — a distinct message from the
   //   above ("this room needs a password" vs. "that password was wrong").
+  ROOM_DELETED: "ROOM_DELETED",
   ROOM_PASSWORD_REQUIRED: "ROOM_PASSWORD_REQUIRED",
   ROOM_PASSWORD_INCORRECT: "ROOM_PASSWORD_INCORRECT",
   ROOM_NOT_PASSWORD_PROTECTED: "ROOM_NOT_PASSWORD_PROTECTED",

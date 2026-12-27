@@ -5,13 +5,16 @@
  * on success (no full page reload needed — this list is otherwise static).
  */
 import { useState } from "react";
+import { useTranslations } from "next-intl";
 
 interface UnsubscribeButtonProps {
   roomId: string;
+  title: string;
   onUnsubscribed: () => void;
 }
 
-export function UnsubscribeButton({ roomId, onUnsubscribed }: UnsubscribeButtonProps) {
+export function UnsubscribeButton({ roomId, title, onUnsubscribed }: UnsubscribeButtonProps) {
+  const t = useTranslations("dashboard");
   const [saving, setSaving] = useState(false);
 
   async function handleClick() {
@@ -27,9 +30,9 @@ export function UnsubscribeButton({ roomId, onUnsubscribed }: UnsubscribeButtonP
       onClick={() => void handleClick()}
       disabled={saving}
       className="text-[11px] text-slate-500 hover:text-red-400 transition-colors disabled:opacity-50"
-      aria-label={`Unsubscribe from room ${roomId}`}
+      aria-label={t("unsubscribeLabel", { name: title })}
     >
-      {saving ? "Removing…" : "Unsubscribe"}
+      {saving ? t("removing") : t("unsubscribe")}
     </button>
   );
 }

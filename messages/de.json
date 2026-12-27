@@ -238,6 +238,8 @@
   "accessNotice": {
     "title": "Dieser Raum ist privat",
     "text": "Nur Mitglieder und Personen mit einem Freigabe-Link können ihn öffnen. Du siehst keine Änderungen von anderen, und deine werden nicht gespeichert. Bitte den Besitzer des Raums um einen Freigabe-Link.",
+    "deleted": "Diese Zeichnung wurde gelöscht.",
+    "newDrawing": "Neue Zeichnung",
     "signIn": "Melde dich an, wenn du Mitglied bist"
   },
   "collab": {
@@ -404,6 +406,7 @@
     "SHARE_LINK_EXHAUSTED": "Dieser Freigabe-Link hat sein Nutzungslimit erreicht.",
     "SHARE_LINK_INVALID": "Dieser Freigabe-Link ist ung\u00fcltig oder wurde widerrufen.",
     "SHARE_LINK_FORBIDDEN": "Ihr Freigabe-Link erlaubt diese Aktion nicht.",
+    "ROOM_DELETED": "Diese Zeichnung wurde gelöscht.",
     "ROOM_PASSWORD_REQUIRED": "Dieser Raum ist passwortgesch\u00fctzt.",
     "ROOM_PASSWORD_INCORRECT": "Falsches Passwort. Bitte versuchen Sie es erneut.",
     "ROOM_NOT_PASSWORD_PROTECTED": "Dieser Raum ist nicht passwortgesch\u00fctzt.",
@@ -532,5 +535,72 @@
     "cancel": "Abbrechen",
     "confirm": "Bestätigen",
     "copyLink": "Link kopieren"
+  },
+  "dashboard": {
+    "title": "Meine Zeichnungen",
+    "canvas": "Zeichenfläche",
+    "newDrawing": "Neue Zeichnung",
+    "count": "{count, plural, one {# Zeichnung} other {# Zeichnungen}}",
+    "empty": "Du hast noch keine Zeichnungen.",
+    "untitled": "Unbenannte Zeichnung, {date}",
+    "unknownDrawing": "Unbenannte Zeichnung",
+    "commits": "{count, plural, one {# Commit} other {# Commits}}",
+    "public": "Öffentlich",
+    "private": "Privat",
+    "updated": "Geändert {when}",
+    "roles": {
+      "OWNER": "Besitzer:in",
+      "EDITOR": "Bearbeiten",
+      "COMMITTER": "Committen",
+      "VIEWER": "Ansehen"
+    },
+    "rename": "Umbenennen",
+    "renameLabel": "„{name}“ umbenennen",
+    "name": "Name",
+    "save": "Speichern",
+    "saving": "Speichert…",
+    "cancel": "Abbrechen",
+    "renameFailed": "Der Name konnte nicht gespeichert werden.",
+    "offline": "Keine Verbindung. Bitte versuche es noch einmal.",
+    "delete": {
+      "button": "Löschen",
+      "label": "„{name}“ löschen",
+      "question": "„{name}“ mit allen Versionen löschen? Das lässt sich nicht rückgängig machen.",
+      "people": "{count, plural, one {# Person hat} other {# Personen haben}} Zugriff.",
+      "others": "Sie verschwindet für alle, auch für Personen, die sie gerade offen haben. Ihre Freigabelinks funktionieren nicht mehr.",
+      "confirm": "Zeichnung löschen",
+      "busy": "Löscht…",
+      "failed": "Die Zeichnung konnte nicht gelöscht werden."
+    },
+    "leave": {
+      "button": "Verlassen",
+      "label": "„{name}“ verlassen",
+      "question": "„{name}“ verlassen?",
+      "others": "Sie verschwindet aus deiner Liste, die anderen behalten sie. Ist sie privat, brauchst du eine neue Einladung, um sie wieder zu öffnen.",
+      "confirm": "Zeichnung verlassen",
+      "busy": "Verlässt…",
+      "failed": "Du konntest die Zeichnung nicht verlassen."
+    },
+    "subscriptions": "Meine E-Mail-Abos",
+    "digest": "{frequency, select, HOURLY {stündliche Zusammenfassung} other {tägliche Zusammenfassung}}",
+    "unsubscribe": "Abbestellen",
+    "unsubscribeLabel": "„{name}“ abbestellen",
+    "removing": "Wird entfernt…",
+    "signOut": "Abmelden",
+    "account": {
+      "button": "Konto löschen",
+      "buttonLabel": "Dein Konto endgültig löschen",
+      "dialogLabel": "Kontolöschung bestätigen",
+      "title": "Dein Konto löschen?",
+      "permanent": "Das lässt sich nicht rückgängig machen.",
+      "drawings": "Deine Zeichnungen werden nicht mit dem Konto gelöscht. Sie sind dann nicht mehr mit dir verknüpft und können nach langer Zeit ohne Nutzung entfernt werden. Wenn sie weg sollen, lösche sie vorher.",
+      "password": "Bestätige mit deinem Passwort",
+      "understand": "Mir ist klar, dass mein Konto gelöscht wird.",
+      "cancel": "Abbrechen",
+      "confirm": "Endgültig löschen",
+      "deleting": "Löscht…",
+      "failed": "Das Konto konnte nicht gelöscht werden.",
+      "wrongPassword": "Falsches Passwort."
+    }
   }
 }

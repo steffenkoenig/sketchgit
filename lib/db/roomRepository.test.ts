@@ -18,6 +18,7 @@ vi.mock('@/lib/db/prisma', () => {
   const client = {
     $transaction,
     $queryRaw,
+    deletedRoom: { findUnique: vi.fn() },
     room: {
       upsert: vi.fn(),
       findMany: vi.fn(),

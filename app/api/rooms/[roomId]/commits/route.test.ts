@@ -3,6 +3,7 @@ import { NextRequest } from 'next/server';
 
 vi.mock('@/lib/db/prisma', () => {
   const client = {
+    deletedRoom: { findUnique: vi.fn() },
     room: { findUnique: vi.fn(), upsert: vi.fn() },
     commit: { findMany: vi.fn(), upsert: vi.fn() },
     branch: { findMany: vi.fn(), upsert: vi.fn() },

@@ -1,92 +1,105 @@
 "use client";
 /**
- * P049 – Inline room rename component.
- *
- * Renders a small "✏ Rename" button. When clicked, shows an input field for
- * setting the room's slug. Calls PATCH /api/rooms/[roomId] on submit.
+ * P049 – Rename a drawing in place. Enter saves, Escape cancels, and the focus goes back to the button.
  */
-import { useState, FormEvent } from "react";
+import { useEffect, useId, useRef, useState, type FormEvent } from "react";
+import { useRouter } from "next/navigation";
+import { useTranslations } from "next-intl";
+import { MAX_ROOM_NAME } from "@/lib/api/roomName";
 
 interface RenameRoomButtonProps {
   roomId: string;
-  currentSlug: string | null;
-  isOwner: boolean;
+  currentName: string | null;
+  /** What the drawing is called in the list. */
+  title: string;
 }
 
-export function RenameRoomButton({ roomId, currentSlug, isOwner }: RenameRoomButtonProps) {
+export function RenameRoomButton({ roomId, currentName, title }: RenameRoomButtonProps) {
+  const t = useTranslations("dashboard");
+  const router = useRouter();
+  const inputId = useId();
   const [editing, setEditing] = useState(false);
-  const [slug, setSlug] = useState(currentSlug ?? "");
+  const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
 
-  if (!isOwner) return null;
+  useEffect(() => {
+    if (wasEditing.current && !editing) button.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
 
-  async function handleSubmit(e: FormEvent) {
-    e.preventDefault();
-    e.stopPropagation(); // prevent Link navigation
-    setError(null);
-    setSaving(true);
-    const res = await fetch(`/api/rooms/${roomId}`, {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ slug: slug.trim() || null }),
-    });
-    const data = await res.json() as { message?: string };
-    setSaving(false);
-    if (!res.ok) {
-      setError(data.message ?? "Failed to save slug.");
-      return;
-    }
+  function close() {
     setEditing(false);
-    // Reload to show the updated slug in the dashboard room list.
-    window.location.reload();
+    setError(null);
   }
 
-  if (editing) {
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setError(null);
+    setSaving(true);
+    const res = await fetch(`/api/rooms/${encodeURIComponent(roomId)}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name }),
+    }).catch(() => null);
+    setSaving(false);
+    if (!res?.ok) {
+      setError(res ? t("renameFailed") : t("offline"));
+      return;
+    }
+    close();
+    router.refresh();
+  }
+
+  if (!editing) {
     return (
-      <form
-        onSubmit={(e) => { void handleSubmit(e); }}
-        onClick={(e) => e.stopPropagation()}
-        className="flex flex-col gap-1 mt-2"
+      <button
+        ref={button}
+        type="button"
+        onClick={() => { setName(currentName ?? ""); setEditing(true); }}
+        className="min-h-11 text-xs text-slate-400 hover:text-violet-300 transition-colors"
+        aria-label={t("renameLabel", { name: title })}
       >
-        <input
-          type="text"
-          value={slug}
-          onChange={(e) => setSlug(e.target.value)}
-          placeholder="e.g. my-project"
-          className="w-full px-2 py-1 rounded-md bg-slate-800 border border-slate-600 text-slate-100 text-xs focus:outline-none focus:border-violet-500"
-          aria-label="Room slug"
-          autoFocus
-        />
-        {error && <p className="text-red-400 text-[10px]">{error}</p>}
-        <div className="flex gap-1">
-          <button
-            type="submit"
-            disabled={saving}
-            className="flex-1 py-0.5 rounded text-[10px] bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white transition-colors"
-          >
-            {saving ? "Saving…" : "Save"}
-          </button>
-          <button
-            type="button"
-            onClick={(e) => { e.stopPropagation(); setEditing(false); setError(null); }}
-            className="flex-1 py-0.5 rounded text-[10px] border border-slate-600 text-slate-400 hover:bg-slate-800 transition-colors"
-          >
-            Cancel
-          </button>
-        </div>
-      </form>
+        {t("rename")}
+      </button>
     );
   }
 
   return (
-    <button
-      type="button"
-      onClick={(e) => { e.preventDefault(); e.stopPropagation(); setEditing(true); }}
-      className="text-[10px] text-slate-500 hover:text-violet-400 transition-colors mt-1"
-      aria-label={`Rename room ${currentSlug ?? roomId}`}
+    <form
+      onSubmit={(event) => { void handleSubmit(event); }}
+      onKeyDown={(event) => { if (event.key === "Escape") close(); }}
+      className="flex flex-col gap-1 w-full"
     >
-      ✏ Rename
-    </button>
+      <label htmlFor={inputId} className="text-[11px] text-slate-400">{t("name")}</label>
+      <input
+        id={inputId}
+        type="text"
+        value={name}
+        maxLength={MAX_ROOM_NAME}
+        onChange={(event) => setName(event.target.value)}
+        className="w-full min-h-11 px-2 rounded-md bg-slate-800 border border-slate-600 text-slate-100 text-sm focus:border-violet-500"
+        autoFocus
+      />
+      {error && <p role="alert" className="text-red-400 text-xs">{error}</p>}
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={saving}
+          className="flex-1 min-h-11 rounded text-xs bg-violet-600 hover:bg-violet-500 disabled:opacity-50 text-white"
+        >
+          {saving ? t("saving") : t("save")}
+        </button>
+        <button
+          type="button"
+          onClick={close}
+          className="flex-1 min-h-11 rounded text-xs border border-slate-600 text-slate-300 hover:bg-slate-800"
+        >
+          {t("cancel")}
+        </button>
+      </div>
+    </form>
   );
 }

@@ -60,6 +60,7 @@ export function makeRoom(overrides: Partial<Room> = {}): Room {
   return {
     id,
     slug: null,
+    name: null,
     // ownerId is nullable in the schema; set explicitly when ownership matters.
     ownerId: null,
     isPublic: true,

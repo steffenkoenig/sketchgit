@@ -174,6 +174,7 @@ const apiPaths = {
                   schema: {
                     type: "object",
                     properties: {
+                      name: { type: "string", nullable: true },
                       isPublic: { type: "boolean" },
                       hasOwner: { type: "boolean" },
                       isOwner: { type: "boolean" },
@@ -185,11 +186,12 @@ const apiPaths = {
             "401": errorResponse("The room is private and the caller is not signed in, or it requires a password."),
             "403": errorResponse("The caller has no access to the room."),
             "404": errorResponse("Room not found."),
+            "410": errorResponse("The room has been deleted."),
           },
         },
         patch: {
           operationId: "patchRoom",
-          summary: "Update a room: name (slug), password, who can open it",
+          summary: "Update a room: name, address (slug), password, who can open it",
           tags: ["Rooms"],
           security: [{ cookieAuth: [] }],
           parameters: [
@@ -219,6 +221,7 @@ const apiPaths = {
                     properties: {
                       id: { type: "string" },
                       slug: { type: "string", nullable: true },
+                      name: { type: "string", nullable: true },
                       passwordProtected: { type: "boolean" },
                       isPublic: { type: "boolean" },
                     },
@@ -231,6 +234,35 @@ const apiPaths = {
             "404": errorResponse("Room not found."),
             "409": errorResponse("Slug already taken."),
             "422": errorResponse("Slug format invalid."),
+          },
+        },
+        delete: {
+          operationId: "deleteRoom",
+          summary: "Delete a room with all its versions",
+          tags: ["Rooms"],
+          security: [{ cookieAuth: [] }],
+          parameters: [{ name: "roomId", in: "path", required: true, schema: { type: "string" } }],
+          responses: {
+            "204": { description: "Deleted." },
+            "401": errorResponse("Not authenticated."),
+            "403": errorResponse("Caller is not the room owner."),
+            "404": errorResponse("Room not found."),
+          },
+        },
+      },
+
+      "/api/rooms/{roomId}/members/me": {
+        delete: {
+          operationId: "leaveRoom",
+          summary: "Stop being a member of a room",
+          tags: ["Rooms"],
+          security: [{ cookieAuth: [] }],
+          parameters: [{ name: "roomId", in: "path", required: true, schema: { type: "string" } }],
+          responses: {
+            "204": { description: "Left." },
+            "401": errorResponse("Not authenticated."),
+            "404": errorResponse("Not a member."),
+            "409": errorResponse("The caller made the room and can only delete it."),
           },
         },
       },

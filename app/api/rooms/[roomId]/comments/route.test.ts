@@ -3,7 +3,7 @@ import { NextRequest } from 'next/server';
 
 vi.mock('@/lib/auth', () => ({ auth: vi.fn(async () => null) }));
 vi.mock('@/lib/db/roomRepository', () => ({
-  checkRoomAccess: vi.fn(), ensureRoom: vi.fn(), resolveRoomId: vi.fn(async (id: string) => (id === 'my-slug' ? 'room_1' : null)),
+  checkRoomAccess: vi.fn(), ensureRoom: vi.fn(), isRoomDeleted: vi.fn(), resolveRoomId: vi.fn(async (id: string) => (id === 'my-slug' ? 'room_1' : null)),
 }));
 vi.mock('@/lib/db/commentRepository', () => ({
   addComment: vi.fn(), listComments: vi.fn(async () => []), resolveComment: vi.fn(), deleteComment: vi.fn(),

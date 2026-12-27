@@ -164,4 +164,17 @@ describe('DraftCoordinator: keeping', () => {
     expect(await getDrafts('room')).toEqual([]);
     expect(notice).toBeNull();
   });
+
+  it('keeps nothing of a deleted room, also when the page is left', async () => {
+    const { coordinator, canvas } = openPage();
+    await coordinator.roomLoaded('room');
+    canvas.draw(drawing('a', 'b', 'c'));
+    coordinator.forget('room');
+    await removeRoomDrafts('room');
+    canvas.draw(drawing('a', 'b', 'c', 'd'));
+    coordinator.stop();
+    await flush();
+    await settle();
+    expect(await getDrafts('room')).toEqual([]);
+  });
 });

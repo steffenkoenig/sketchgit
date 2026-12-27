@@ -5,7 +5,7 @@ import type { NextRequest, NextResponse } from "next/server";
 import { auth } from "@/lib/auth";
 import { getAuthSession } from "@/lib/authTypes";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { resolveRoomId } from "@/lib/db/roomRepository";
+import { isRoomDeleted, resolveRoomId } from "@/lib/db/roomRepository";
 import type { WsMessage } from "@/lib/sketchgit/types";
 import { resolveAccess, type GrantedAccess } from "./roomAccess";
 import { broadcastToRoom } from "./wsRoomBroadcaster";
@@ -33,6 +33,7 @@ export type RequestAccess =
   | { refusal: NextResponse };
 
 function refusalFor(reason: string): NextResponse {
+  if (reason === "ROOM_DELETED") return apiError(ApiErrorCode.ROOM_DELETED, "This drawing was deleted", 410);
   if (reason === "PASSWORD_REQUIRED") {
     return apiError(ApiErrorCode.ROOM_PASSWORD_REQUIRED, "This room requires a password", 401);
   }
@@ -59,6 +60,7 @@ export async function accessRoom(
   }
 
   const known = await resolveRoomId(roomIdOrSlug);
+  if (!known && (await isRoomDeleted(roomIdOrSlug))) return { refusal: refusalFor("ROOM_DELETED") };
   if (!known && !(requirements.mayBeNew && NEW_ROOM_ID.test(roomIdOrSlug))) {
     return { refusal: apiError(ApiErrorCode.ROOM_NOT_FOUND, "Room not found", 404) };
   }

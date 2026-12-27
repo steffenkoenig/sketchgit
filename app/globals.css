@@ -9,7 +9,8 @@
 @import "@fontsource/fira-code/400.css";
 @import "@fontsource/fira-code/500.css";
 @import "@fontsource/fira-code/600.css";
-*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+/* In a layer, so that Tailwind classes (dashboard) can set margins and padding. */
+@layer base{*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}}
 /* P078 – Dark theme (default) */
 :root{
   --bg:#0a0a0f;--s1:#111118;--s2:#18181f;--s3:#22222e;--s4:#2a2a3a;
@@ -264,6 +265,7 @@ body.role-viewer .comment-write{display:none}
 .overlay.open{opacity:1;pointer-events:all;visibility:visible;transition:opacity .2s}
 .modal{background:var(--s2);border:1px solid var(--bdr2);border-radius:14px;padding:22px;min-width:340px;max-width:460px;width:90%;transform:translateY(8px) scale(.97);transition:transform .2s}
 .overlay.open .modal{transform:none}
+.modal .modal-room-name{margin:-8px 0 12px;font-size:12px;color:var(--tx2);overflow-wrap:anywhere}
 .modal h2{font-family:'Space Grotesk',sans-serif;font-size:15px;font-weight:600;margin-bottom:14px;display:flex;align-items:center;gap:8px}
 .modal label{display:block;font-size:11px;color:var(--tx2);margin-bottom:5px;margin-top:10px}
 .modal input,.modal select,.modal textarea{width:100%;background:var(--s3);border:1px solid var(--bdr);border-radius:8px;padding:8px 10px;color:var(--tx);font-family:inherit;font-size:12px;outline:none;transition:border-color .15s}

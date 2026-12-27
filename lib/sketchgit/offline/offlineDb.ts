@@ -100,6 +100,11 @@ export async function getQueuedActions(roomId: string): Promise<PendingAction[]>
   }
 }
 
+/** Removes everything that is queued for a room. */
+export async function removeRoomActions(roomId: string): Promise<void> {
+  for (const action of await getQueuedActions(roomId)) await removeAction(action.id);
+}
+
 /** Removes a single action from the queue (called after a successful replay). */
 export async function removeAction(id: string): Promise<void> {
   if (!isIndexedDbAvailable()) return;

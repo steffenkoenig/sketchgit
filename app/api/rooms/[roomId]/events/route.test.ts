@@ -6,6 +6,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@/lib/auth', () => ({ auth: vi.fn() }));
 vi.mock('@/lib/db/prisma', () => {
   const client = {
+    deletedRoom: { findUnique: vi.fn() },
     room: { findUnique: vi.fn() },
     roomEvent: { findMany: vi.fn() },
   };
