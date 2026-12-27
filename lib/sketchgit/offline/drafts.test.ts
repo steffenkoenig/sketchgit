@@ -1,5 +1,5 @@
 import 'fake-indexeddb/auto';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { clearDrafts, getDrafts, pruneDrafts, putDraft, removeDraft, removeRoomDrafts, setDraftAside } from './drafts';
 import type { Draft } from './drafts';
 
@@ -36,6 +36,22 @@ describe('drafts', () => {
     await pruneDrafts(NOW);
     expect((await getDrafts()).map((entry) => entry.roomId))
       .toEqual(Array.from({ length: 10 }, (_, index) => `room-${index}`));
+  });
+
+  it('takes over the copy a closed page left behind', async () => {
+    const spares: Record<string, string> = {};
+    const storage = Object.create({
+      getItem: (key: string) => spares[key] ?? null,
+      removeItem: (key: string) => { delete spares[key]; delete storage[key]; },
+    }) as Record<string, string>;
+    const key = 'sketchgit_draft_spare:x';
+    spares[key] = storage[key] = JSON.stringify(draft('closed'));
+    vi.stubGlobal('localStorage', storage);
+
+    expect((await getDrafts('closed')).map((entry) => entry.canvas)).toEqual(['c']);
+    expect(spares).toEqual({});
+    vi.unstubAllGlobals();
+    await removeRoomDrafts('closed');
   });
 
   it('writes nothing any more after sign-out', async () => {

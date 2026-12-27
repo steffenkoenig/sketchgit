@@ -37,7 +37,9 @@ export default defineConfig({
     { name: 'visual', use: { ...devices['Desktop Chrome'] }, testDir: 'e2e/visual' },
   ],
   webServer: {
-    command: 'npm run dev',
+    // CI's browser tests run the production build: the dev server compiles a route when it is first
+    // asked for, which takes longer than a test waits for the answer.
+    command: process.env.E2E_SERVER_COMMAND ?? 'npm run dev',
     url: 'http://localhost:3000/api/ready',
     reuseExistingServer: !process.env.CI,
     timeout: 60_000,

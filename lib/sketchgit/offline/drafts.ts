@@ -29,6 +29,39 @@ let connection: IDBDatabase | null = null;
 /** After sign-out nothing is written any more, not even while the page is being left. */
 let isClosedForGood = false;
 
+/**
+ * The browser may drop a write to IndexedDB that is started while the page is closing, above all a
+ * large one. localStorage is written at once, so a copy waits there until the write has succeeded.
+ */
+const SPARE_PREFIX = 'sketchgit_draft_spare:';
+
+/** localStorage is missing or full in some browsers; the copy is then done without. */
+function withSpares(work: (storage: Storage) => void): void {
+  try {
+    work(localStorage);
+  } catch (err) {
+    logger.warn(`[drafts] ${String(err)}`);
+  }
+}
+
+const spareKeys = (storage: Storage): string[] =>
+  Object.keys(storage).filter((key) => key.startsWith(SPARE_PREFIX));
+
+/** Moves the copies a closed page left behind into the store. */
+async function adoptSpares(): Promise<void> {
+  const left: [string, string][] = [];
+  withSpares((storage) => spareKeys(storage).forEach((key) => left.push([key, storage.getItem(key) ?? ''])));
+  for (const [key, text] of left) {
+    let draft: Draft | null = null;
+    try {
+      draft = JSON.parse(text) as Draft;
+    } catch {
+      logger.warn('[drafts] unreadable copy');
+    }
+    if (!draft || await putDraft(draft)) withSpares((storage) => storage.removeItem(key));
+  }
+}
+
 export function draftKey({ roomId, branch, savedAt, setAside }: Draft): string {
   return JSON.stringify(setAside ? [roomId, branch, savedAt] : [roomId, branch]);
 }
@@ -62,13 +95,15 @@ async function withStore(mode: IDBTransactionMode, work: (store: IDBObjectStore)
 
 /**
  * @param isLeaving – the page may be gone before a stored entry can be read, so the draft is written
- *   without looking. Only for a change made moments ago, which no other tab can have overtaken.
+ *   without looking, and copied aside. Only for a change made moments ago, which no other tab can
+ *   have overtaken.
  * @returns false when the draft could not be kept
  */
 export async function putDraft(draft: Draft, isLeaving = false): Promise<boolean> {
   if (isClosedForGood) return false;
   const key = draftKey(draft);
-  return withStore('readwrite', (store) => {
+  if (isLeaving) withSpares((storage) => storage.setItem(SPARE_PREFIX + key, JSON.stringify(draft)));
+  const isKept = await withStore('readwrite', (store) => {
     if (isLeaving) { store.put(draft, key); store.transaction.commit?.(); return; }
     const req = store.get(key);
     req.onsuccess = () => {
@@ -76,10 +111,14 @@ export async function putDraft(draft: Draft, isLeaving = false): Promise<boolean
       if (!stored || stored.savedAt <= draft.savedAt) store.put(draft, key);
     };
   });
+  // Still here, so the page was not closed: the store has it and the copy is not needed.
+  if (isKept && isLeaving) withSpares((storage) => storage.removeItem(SPARE_PREFIX + key));
+  return isKept;
 }
 
 /** Every draft of a room, newest first. */
 export async function getDrafts(roomId?: string): Promise<Draft[]> {
+  await adoptSpares();
   let all: Draft[] = [];
   await withStore('readonly', (store) => {
     const req = store.getAll();
@@ -125,5 +164,6 @@ export async function pruneDrafts(now = Date.now()): Promise<void> {
 /** For sign-out and account deletion. */
 export async function clearDrafts(): Promise<void> {
   isClosedForGood = true;
+  withSpares((storage) => spareKeys(storage).forEach((key) => storage.removeItem(key)));
   await withStore('readwrite', (store) => { store.clear(); });
 }

@@ -221,8 +221,13 @@ jobs:
       - name: Run database migrations
         run: npx prisma migrate deploy
 
+      - name: Build
+        run: npm run build
+
       - name: Run browser tests
         run: npx playwright test --project=chromium
+        env:
+          E2E_SERVER_COMMAND: npm start
 
       - name: Upload browser test report
         uses: actions/upload-artifact@v7

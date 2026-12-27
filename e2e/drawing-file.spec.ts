@@ -8,8 +8,10 @@ import { openApp } from './openApp';
 
 type Json = Record<string, unknown>;
 
-async function save(page: Page): Promise<string> {
-  const download = page.waitForEvent('download');
+async function save(page: Page, timeout?: number): Promise<string> {
+  const download = page.waitForEvent('download', { timeout });
+  // Without this a download that never comes is an unhandled error while the menu is being clicked.
+  download.catch(() => {});
   await page.getByRole('button', { name: /export/i }).first().click();
   await page.getByRole('menuitem', { name: 'Save as file' }).click();
   return readFile(await (await download).path(), 'utf8');
@@ -80,10 +82,13 @@ test('an inserted file arrives at the others in the room, and one undo removes i
   const [first, second] = [await contexts[0].newPage(), await contexts[1].newPage()];
   try {
     for (const page of [first, second]) await openApp(page, `/?room=${room}`);
+    // Live drawing reaches only those who have joined the room.
+    for (const page of [first, second]) await expect(page.locator('#peerStatus')).toContainText('Connected to room');
     const content = JSON.stringify({ type: 'excalidraw', version: 2, elements: connected });
     // An empty drawing cannot be saved, so one shape is there from the start.
     await insert(first, 'one.excalidraw', JSON.stringify({ type: 'excalidraw', version: 2, elements: [box('s', 600)] }));
-    const countAt = async (page: Page) => objectsOf(await save(page)).length;
+    // An empty drawing gives no file: not there yet counts as none, instead of waiting for a download for ever.
+    const countAt = async (page: Page) => save(page, 1_000).then((text) => objectsOf(text).length, () => 0);
     await expect.poll(() => countAt(second)).toBe(1);
     const isConnected = async () => {
       const [, a, b, arrow] = objectsOf(await save(second));
