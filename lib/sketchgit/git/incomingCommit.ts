@@ -48,7 +48,7 @@ function isEmptyDrawing(json: string): boolean {
 }
 
 /** Everybody who opens a room starts with an empty commit of their own. */
-function isOwnBeginning(commit: Commit | undefined): boolean {
+export function isOwnBeginning(commit: Commit | undefined): boolean {
   return commit !== undefined && commit.parent === null && isEmptyDrawing(commit.canvas);
 }
 

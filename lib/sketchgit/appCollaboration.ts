@@ -7,8 +7,10 @@ import { COMMENTS_CHANGED } from './comments';
 import { showToast } from './ui/toast';
 import { CanvasEngine } from './canvas/canvasEngine';
 import { TimelineCoordinator } from './coordinators/timelineCoordinator';
+import type { DraftCoordinator } from './coordinators/draftCoordinator';
 import { savePreferences, setBranchInUrl } from './userPreferences';
 import { getQueuedActions } from './offline/offlineDb';
+import { removeRoomDrafts } from './offline/drafts';
 import { isOnline, onNetworkStatusChange } from './offline/networkStatus';
 
 /**
@@ -97,13 +99,15 @@ export function setupCollaborationManager(
   git: GitModel,
   startupPrefs: { lastBranchName?: string } | null,
   getCanvas: () => CanvasEngine,
-  getTl: () => TimelineCoordinator
+  getTl: () => TimelineCoordinator,
+  getDrafts: () => DraftCoordinator
 ): CollaborationManager {
   let collab: CollaborationManager;
 
   collab = new CollaborationManager(ws, {
     getCanvasData: () => getCanvas().getCanvasData(),
-    loadCanvasData: (data) => getCanvas().loadCanvasData(data),
+    // Live drawing of others: from now on an older draft must not replace what is on screen.
+    loadCanvasData: (data) => { getDrafts().noteRemoteDrawing(); getCanvas().loadCanvasData(data); },
     renderTimeline: () => getTl().refresh(),
     updateUI: () => getTl().updateUI(),
     getGitState: () => ({
@@ -143,9 +147,11 @@ export function setupCollaborationManager(
     getViewport: () => getCanvas().getViewport(),
     onRoomJoined: (roomId) => {
       savePreferences({ lastRoomId: roomId });
+      void getDrafts().roomOpened(roomId);
       document.dispatchEvent(new CustomEvent(COMMENTS_CHANGED));
       document.dispatchEvent(new CustomEvent(ROOM_JOINED));
     },
+    onRoomLoaded: (roomId) => void getDrafts().roomLoaded(roomId),
     // P091 – VIEWER role gets a visibly read-only canvas: drawing tools are
     // dimmed and unclickable, and a persistent badge explains why. This is
     // a UX affordance only — the actual enforcement is server-side (P034
@@ -172,6 +178,8 @@ export function setupCollaborationManager(
     // P093 – surface a password prompt when the room requires one. For a
     // private room the page says that it is private and what to do.
     onAccessDenied: (reason, roomId) => {
+      // Without a session (PRIVATE_ROOM) the person can sign in again; their draft waits for that.
+      if (reason === 'NOT_A_MEMBER') void removeRoomDrafts(roomId);
       if (reason !== 'PASSWORD_REQUIRED') {
         document.dispatchEvent(new CustomEvent(ACCESS_DENIED, { detail: { reason } }));
         return;

@@ -199,18 +199,23 @@ export class BranchCoordinator {
     }, 100);
   }
 
+  /** Called when the unsaved changes have been committed. */
+  onSaved?: (branch: string) => void;
+
   doCreateBranch(): void {
     const { git, canvas, collab, ws } = this.ctx;
     const nameEl = document.getElementById('newBranchName') as HTMLInputElement | null;
     const rawName = (nameEl?.value ?? '').trim().replace(/\s+/g, '-');
     const name = rawName || this._nextBranchName();
     if (!git.createBranch(name, this.branchFromSHA)) return;
+    const previousBranch = git.HEAD;
     git.checkout(name);
 
     // Auto-commit: record that this branch was created
     const autoMsg = `Branch '${name}' created`;
     const commitSha = git.commit(canvas.getCanvasData(), autoMsg);
     canvas.clearDirty();
+    this.onSaved?.(previousBranch);
 
     closeModal('branchCreateModal');
     this.refresh();

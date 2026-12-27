@@ -512,5 +512,15 @@
     "pictureTooLarge": "⚠ This picture is too large.",
     "pictureNoRoom": "⚠ There is no room for another picture in this drawing.",
     "pictureFailed": "⚠ This picture could not be inserted."
+  },
+  "draft": {
+    "back": "Your unsaved changes from {time} are back.",
+    "conflict": "Your unsaved changes from {time} do not fit the current version.",
+    "commit": "Commit",
+    "discard": "Discard",
+    "discardQuestion": "Discard your unsaved changes from {time}? This cannot be undone.",
+    "saveFile": "Save as file",
+    "close": "Close",
+    "kept": "Not committed yet. Kept on this device."
   }
 }

@@ -84,6 +84,11 @@ html,body{height:100%;overflow:hidden;background:var(--bg);color:var(--tx);font-
 body.role-viewer #toolbar{opacity:.4;pointer-events:none}
 #readOnlyBadge{position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:50;background:var(--s2);border:1px solid var(--bdr2);color:var(--tx2);font-size:11px;padding:5px 12px;border-radius:7px;pointer-events:none}
 #accessNotice{position:fixed;top:64px;left:50%;transform:translateX(-50%);z-index:60;width:min(440px,calc(100vw - 24px));display:flex;flex-direction:column;gap:6px;background:var(--s2);border:1px solid var(--a2);color:var(--tx);font-size:13px;line-height:1.5;padding:12px 16px;border-radius:9px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#draftBar{position:fixed;top:56px;left:50%;transform:translateX(-50%);z-index:55;width:max-content;max-width:calc(100vw - 24px);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;background:var(--s2);border:1px solid var(--a4);color:var(--tx);font-size:13px;line-height:1.4;padding:8px 12px;border-radius:9px;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+#draftBar p{flex:1 1 auto;margin:0}
+#draftBar .draft-actions{display:flex;gap:8px;margin:0 auto}
+#draftBar button{min-height:32px}
+@media (max-width:600px){#draftBar{width:calc(100vw - 16px)}#draftBar p{flex-basis:100%;text-align:center}#draftBar button{min-height:44px;min-width:44px}}
 #accessNotice a{color:var(--a1);text-decoration:underline}
 .room-visibility{border:none;padding:0;margin:0 0 8px;display:flex;flex-direction:column;gap:10px}
 .modal .room-visibility label{display:flex;align-items:flex-start;gap:10px;margin:0;cursor:pointer;line-height:1.5}
