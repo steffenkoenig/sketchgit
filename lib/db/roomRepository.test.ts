@@ -667,7 +667,7 @@ describe('setRoomMemberRole (P091)', () => {
     (prisma.roomMembership.count as ReturnType<typeof vi.fn>).mockResolvedValue(2);
     (prisma.roomMembership.update as ReturnType<typeof vi.fn>).mockResolvedValue({});
     const result = await setRoomMemberRole('room_1', 'usr_1', 'EDITOR');
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, changed: { memberName: null } });
     expect(prisma.roomMembership.update).toHaveBeenCalledWith({
       where: { roomId_userId: { roomId: 'room_1', userId: 'usr_1' } },
       data: { role: 'EDITOR' },
@@ -678,7 +678,7 @@ describe('setRoomMemberRole (P091)', () => {
     mock.membershipFindUnique.mockResolvedValue({ role: 'EDITOR' });
     (prisma.roomMembership.update as ReturnType<typeof vi.fn>).mockResolvedValue({});
     const result = await setRoomMemberRole('room_1', 'usr_1', 'VIEWER');
-    expect(result).toEqual({ ok: true });
+    expect(result).toEqual({ ok: true, changed: { memberName: null } });
     expect(prisma.roomMembership.count).not.toHaveBeenCalled();
   });
 });

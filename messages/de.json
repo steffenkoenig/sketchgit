@@ -95,6 +95,8 @@
     "share": "Teilen",
     "members": "Mitglieder",
     "roomSettings": "Raumeinstellungen",
+    "activity": "Aktivität",
+    "openActivity": "Aktivität: Verlauf des Raums öffnen",
     "shapeLibrary": "Formenbibliothek",
     "export": "Exportieren",
     "language": "Sprache",
@@ -105,6 +107,30 @@
     "switchToDark": "Zum dunklen Design wechseln"
   },
   "modal": {
+    "activity": {
+      "title": "Aktivität im Raum",
+      "loading": "Aktivität wird geladen…",
+      "empty": "Hier ist noch nichts passiert.",
+      "loadMore": "Ältere Einträge laden",
+      "retry": "Erneut versuchen",
+      "close": "Schließen",
+      "list": "Aktivität, neueste zuerst",
+      "someone": "Jemand",
+      "formerMember": "ein Mitglied",
+      "event": {
+        "COMMIT": "{name} hat in {branch} committet",
+        "BRANCH_CREATE": "{name} hat den Branch {branch} erstellt",
+        "BRANCH_CHECKOUT": "{name} ist zu {branch} gewechselt",
+        "BRANCH_DELETE": "{name} hat den Branch {branch} gelöscht",
+        "ROLLBACK": "{name} hat {branch} zurückgesetzt",
+        "MEMBER_JOIN": "{name} ist beigetreten",
+        "MEMBER_LEAVE": "{name} hat den Raum verlassen",
+        "MADE_PUBLIC": "{name} hat den Raum öffentlich gemacht",
+        "MADE_PRIVATE": "{name} hat den Raum privat gemacht",
+        "ROLE_CHANGE": "{name} hat die Rolle von {member} auf {role} geändert",
+        "OTHER": "{name} hat etwas geändert"
+      }
+    },
     "commit": {
       "title": "\u25cf \u00c4nderungen committen",
       "label": "Commit-Nachricht (optional)",

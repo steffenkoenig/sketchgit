@@ -193,6 +193,32 @@ describe.skipIf(!url)("access to a private room (database)", async () => {
     expect([await read("stranger"), await read("nobody"), await read("viewer"), await read("guest")]).toEqual([403, 401, 200, 200]);
   });
 
+  it("records what was changed, and tells changes of roles to owners only", async () => {
+    await ask("owner", { route: "", method: "PATCH", body: () => ({ isPublic: true }) });
+    await ask("owner", { route: "", method: "PATCH", body: () => ({ isPublic: false }) });
+    await ask("owner", { route: "", method: "PATCH", body: () => ({ isPublic: false }) });
+    const member = users.committer!;
+    await ask("owner", { route: "members/[userId]", method: "PATCH", params: { userId: member }, body: () => ({ role: "COMMITTER" }) });
+    await ask("owner", { route: "members/[userId]", method: "PATCH", params: { userId: member }, body: () => ({ role: "EDITOR" }) });
+    await ask("owner", { route: "members/[userId]", method: "PATCH", params: { userId: member }, body: () => ({ role: "COMMITTER" }) });
+    await prisma.branch.create({ data: { roomId, name: "old", headSha: BASE } });
+    await ask("editor", { route: "branch", method: "POST", body: () => ({ type: "branch-update", clientId, branch: "old", headSha: MAIN, isDeleted: true }) });
+
+    const seenBy = async (who: Who) => {
+      const { events } = (await (await ask(who, { route: "events", method: "GET" })).json()) as {
+        events: { eventType: string; payload: Record<string, unknown> }[];
+      };
+      return events.filter(({ eventType }) => /ROLE|VISIBILITY|DELETE/.test(eventType));
+    };
+    // The entries are written after the answer.
+    await vi.waitFor(async () => expect((await seenBy("owner")).length).toBe(7));
+    const all = await seenBy("owner");
+    expect(all.find(({ eventType }) => eventType === "BRANCH_DELETE")?.payload).toEqual({ branch: "old" });
+    expect(all.filter(({ eventType }) => eventType === "ROLE_CHANGE")).toHaveLength(2);
+    expect((await seenBy("viewer")).map(({ eventType }) => eventType)).not.toContain("ROLE_CHANGE");
+    expect((await seenBy("viewer")).length).toBe(all.length - 2);
+  });
+
   it("keeps a room without an owner public", async () => {
     await prisma.room.create({ data: { id: `${roomId}-open` } });
     const route = (await import("./[roomId]/route")) as { GET: typeof import("./[roomId]/route").GET; PATCH: typeof import("./[roomId]/route").PATCH };

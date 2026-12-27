@@ -99,6 +99,15 @@ function IconMembers() {
   );
 }
 
+function IconActivity() {
+  return (
+    <svg width="13" height="13" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="8" cy="8" r="6"/>
+      <path d="M8 5v3l2 1.5"/>
+    </svg>
+  );
+}
+
 /** P093 – room settings (password protection) entry point. */
 function IconRoomSettings() {
   return (
@@ -575,6 +584,17 @@ function BranchActions({ call, t, session }: { call: SketchGitCall; t: (key: str
         >
           <IconMembers />
           {t("topbar.members")}
+        </button>
+      )}
+      {session?.user && (
+        <button
+          className="topbtn"
+          onClick={() => call("openActivityModal")}
+          aria-label={t("topbar.openActivity")}
+          aria-haspopup="dialog"
+        >
+          <IconActivity />
+          {t("topbar.activity")}
         </button>
       )}
       {session?.user && (

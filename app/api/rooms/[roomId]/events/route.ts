@@ -5,6 +5,8 @@
  *
  * Auth: authenticated users who are room members (or any authenticated user
  * for public rooms). Unauthenticated requests receive 401.
+ * Guests whose share link covers a part of the room receive 403.
+ * Role changes are listed for owners only.
  *
  * Pagination: cursor-based via `cursor` (ISO timestamp of the oldest event
  * returned so far). Pass `cursor` from the previous response's
@@ -20,6 +22,13 @@ export const EventsQuerySchema = z.object({
   take: z.coerce.number().int().min(1).max(100).default(50),
   cursor: z.string().datetime().optional(),
 });
+
+/** Only what the activity view shows leaves the server, whatever a payload holds. */
+const PUBLIC_FIELDS = ["branch", "headSha", "sha", "message", "displayName", "isPublic", "role", "memberName"];
+
+function publicPayload(payload: unknown): Record<string, unknown> {
+  return Object.fromEntries(Object.entries(payload ?? {}).filter(([key]) => PUBLIC_FIELDS.includes(key)));
+}
 
 export async function GET(
   req: NextRequest,
@@ -38,7 +47,8 @@ export async function GET(
   if (access.refusal) return access.refusal;
   const { roomId } = access;
 
-  const events = await getRoomEvents(roomId, take, cursor);
+  // The list of members and their roles is for owners only, and so are changes to it.
+  const events = await getRoomEvents(roomId, take, cursor, { withRoleChanges: access.role === "OWNER" });
 
   // Derive nextCursor from the oldest returned event
   const nextCursor =
@@ -46,5 +56,12 @@ export async function GET(
       ? events[events.length - 1]!.createdAt.toISOString()
       : null;
 
-  return NextResponse.json({ events, nextCursor });
+  return NextResponse.json({
+    events: events.map(({ actor, payload, ...event }) => ({
+      ...event,
+      actorName: actor?.name ?? null,
+      payload: publicPayload(payload),
+    })),
+    nextCursor,
+  });
 }

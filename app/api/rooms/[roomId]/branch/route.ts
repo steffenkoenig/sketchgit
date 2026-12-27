@@ -68,13 +68,12 @@ export async function POST(
   }
 
   // P074 – append branch event to activity log (non-blocking)
-  if (!isDeleted) {
-    const evType = isRollback ? "ROLLBACK" : "BRANCH_CHECKOUT";
-    void appendRoomEvent(roomId, evType, userId, {
-      branch,
-      headSha,
-    }).catch(() => {});
-  }
+  const moved = isRollback ? "ROLLBACK" : "BRANCH_CHECKOUT";
+  void appendRoomEvent(roomId, isDeleted ? "BRANCH_DELETE" : moved, userId, {
+    branch,
+    // The head in the request is where the sender is, not that of a deleted branch.
+    ...(isDeleted ? {} : { headSha }),
+  }).catch(() => {});
 
   // Broadcast to room members
   broadcastToRoom(

@@ -35,6 +35,7 @@ import { PropertiesPanel } from "./sketchgit/PropertiesPanel";
 import { ContextMenu } from "./sketchgit/ContextMenu";
 import { ShareModal } from "./sketchgit/ShareModal";
 import { MembersModal } from "./sketchgit/MembersModal";
+import { ActivityModal } from "./sketchgit/ActivityModal";
 import { AccessNotice } from "./sketchgit/AccessNotice";
 import { RoomPasswordModal } from "./sketchgit/RoomPasswordModal";
 import { RoomSettingsModal } from "./sketchgit/RoomSettingsModal";
@@ -70,6 +71,18 @@ export default function SketchGitApp() {
   // ── Members modal state ──────────────────────────────────────────────────
   const [membersOpen, setMembersOpen] = useState(false);
   const [membersRoomId, setMembersRoomId] = useState('default');
+
+  // ── Activity modal: open while it knows which room to show ───────────────
+  const [activityRoomId, setActivityRoomId] = useState<string | null>(null);
+  const closeActivity = useCallback(() => setActivityRoomId(null), []);
+
+  useEffect(() => {
+    function handleOpenActivityModal() {
+      setActivityRoomId(new URLSearchParams(window.location.search).get('room') ?? 'default');
+    }
+    document.addEventListener('sketchgit:openActivityModal', handleOpenActivityModal);
+    return () => document.removeEventListener('sketchgit:openActivityModal', handleOpenActivityModal);
+  }, []);
 
   // ── Room password modal state (P093) ─────────────────────────────────────
   const [roomPasswordOpen, setRoomPasswordOpen] = useState(false);
@@ -390,6 +403,8 @@ export default function SketchGitApp() {
         onClose={() => setMembersOpen(false)}
         roomId={membersRoomId}
       />
+
+      <ActivityModal roomId={activityRoomId} onClose={closeActivity} />
 
       <RoomPasswordModal
         isOpen={roomPasswordOpen}

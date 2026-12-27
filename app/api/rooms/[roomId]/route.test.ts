@@ -11,8 +11,10 @@ vi.mock('@/lib/db/prisma', () => {
     room: {
       findUnique: vi.fn(),
       update: vi.fn(),
+      updateMany: vi.fn(async () => ({ count: 1 })),
     },
     roomMembership: { findUnique: vi.fn() },
+    roomEvent: { create: vi.fn(async () => ({})) },
   };
   // P088 – prismaRead/prismaWrite alias the same mock client (matches the
   // no-replica-configured default: reads and writes both hit the primary).
@@ -211,7 +213,7 @@ describe('PATCH /api/rooms/[roomId] (P049)', () => {
     mockRoomFindUnique.mockResolvedValue(OWNER_ROOM);
     const res = await PATCH(makeRequest('room_1', { isPublic: false }), { params });
     expect(await res.json()).toEqual({ id: 'room_1', isPublic: false });
-    expect(mockRoomUpdate).toHaveBeenCalledWith({ where: { id: 'room_1' }, data: { isPublic: false } });
+    expect(prisma.room.updateMany).toHaveBeenCalledWith({ where: { id: 'room_1', isPublic: true }, data: { isPublic: false } });
     expect(broadcastToRoom).toHaveBeenCalledWith('room_1', { type: 'access-changed' });
   });
 });

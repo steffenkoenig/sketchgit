@@ -42,6 +42,9 @@ const EVENT_LABELS: Record<RoomEventType, string> = {
   ROLLBACK: "Rolled back to an earlier commit",
   MEMBER_JOIN: "Someone joined the room",
   MEMBER_LEAVE: "Someone left the room",
+  BRANCH_DELETE: "Branch deleted",
+  VISIBILITY_CHANGE: "Room visibility changed",
+  ROLE_CHANGE: "A member's role changed",
 };
 
 export interface DigestRunResult {

@@ -13,7 +13,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { setRoomMemberRole } from "@/lib/db/roomRepository";
+import { setRoomMemberRole, appendRoomEvent } from "@/lib/db/roomRepository";
 import { updateClientRole } from "@/lib/server/wsRoomBroadcaster";
 import { accessRoom } from "@/lib/server/requestAccess";
 
@@ -49,6 +49,9 @@ export async function PATCH(
   }
 
   updateClientRole(roomId, targetUserId, v.data.role);
+  if (result.changed) {
+    void appendRoomEvent(roomId, "ROLE_CHANGE", access.userId, { ...result.changed, role: v.data.role }).catch(() => {});
+  }
 
   return NextResponse.json({ ok: true });
 }

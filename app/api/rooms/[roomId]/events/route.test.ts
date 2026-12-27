@@ -99,4 +99,20 @@ describe('GET /api/rooms/[roomId]/events (P074)', () => {
     const json = await res.json() as { nextCursor: string | null };
     expect(json.nextCursor).toBeNull();
   });
+
+  it('leaves out payload fields the view does not show, and names the actor', async () => {
+    mockAuth.mockResolvedValue(SESSION);
+    mockResolveRoomId.mockResolvedValue('room_1');
+    mockCheckRoomAccess.mockResolvedValue({ allowed: true, role: 'EDITOR' });
+    mockGetRoomEvents.mockResolvedValue([{
+      id: 'e', eventType: 'COMMIT', actorId: 'usr_2', actor: { name: 'Ada' },
+      payload: { branch: 'main', other: 'x' }, createdAt: new Date(0),
+    }]);
+    const res = await GET(makeRequest('room_1'), { params });
+    const { events } = await res.json() as { events: Array<Record<string, unknown>> };
+    expect(events[0]).toMatchObject({ actorName: 'Ada', payload: { branch: 'main' } });
+    expect(events[0]).not.toHaveProperty('actor');
+    expect((events[0]!.payload as object)).not.toHaveProperty('other');
+    expect(mockGetRoomEvents).toHaveBeenCalledWith('room_1', 50, undefined, { withRoleChanges: false });
+  });
 });

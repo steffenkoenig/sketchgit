@@ -135,6 +135,9 @@ export function createPublicAPI(
         new CustomEvent('sketchgit:openMembersModal', { detail: {} }),
       );
     },
+    openActivityModal: () => {
+      document.dispatchEvent(new CustomEvent('sketchgit:openActivityModal', { detail: {} }));
+    },
     // P093 – re-attempts the WS connection after the room-password modal
     // reports a successful unlock.
     retryRoomConnection: () => ws.retryConnect(),
