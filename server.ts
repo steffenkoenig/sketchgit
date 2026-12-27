@@ -28,6 +28,7 @@ import { validateEnv } from "./lib/env.js";
 import type { WsMessage } from "./lib/sketchgit/types.js";
 import { createRoomSnapshotCache } from "./lib/cache/roomSnapshotCache.js";
 import { ensureRoom, pruneInactiveRooms, type ClientRole } from "./lib/db/roomRepository.js";
+import { announceCleanup } from "./lib/server/retention.js";
 import { runDigestJob } from "./lib/server/digestJob.js";
 import { wrapWithReadFallback } from "./lib/db/prisma.js";
 import { checkDbHealth } from "./lib/db/health.js";
@@ -577,6 +578,8 @@ function startPruningJob(intervalMs: number, retentionDays: number, eventRetenti
   return timer;
 }
 
+// The share dialog tells people about it, only where the job runs.
+announceCleanup(env.PRUNE_INACTIVE_ROOMS_DAYS);
 let pruneJobTimer: ReturnType<typeof setInterval> | null = null;
 pruneJobTimer = startPruningJob(
   env.PRUNE_INTERVAL_HOURS * 60 * 60 * 1000,

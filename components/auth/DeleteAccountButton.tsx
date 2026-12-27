@@ -7,8 +7,7 @@
  */
 import { useState } from "react";
 import { signOut } from "next-auth/react";
-import { clearAllActions } from "@/lib/sketchgit/offline/offlineDb";
-import { clearPreferences } from "@/lib/sketchgit/userPreferences";
+import { clearLocalData } from "@/lib/sketchgit/localData";
 
 interface DeleteAccountButtonProps {
   hasPassword: boolean;
@@ -36,12 +35,8 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
       setError(data.message ?? "Failed to delete account.");
       return;
     }
-    // P092 GDPR – clear any locally-queued offline actions; nothing should
-    // survive locally once the account (and the data those actions would
-    // have written) is gone.
-    await clearAllActions();
-    // GAP-003 §5.4 – clear the locally-stored name/colour/last-room prefs too.
-    clearPreferences();
+    // GDPR – nothing should survive locally once the account is gone.
+    await clearLocalData();
     await signOut({ callbackUrl: "/" });
   }
 
