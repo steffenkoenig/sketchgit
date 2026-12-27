@@ -367,7 +367,8 @@ function broadcastLocalRoom(
 ): void {
   // Commits are written by the route handlers, here or on another instance. The
   // next client to join has to load the new state.
-  if (payload.type === "commit" || payload.type === "branch-update") roomCache.invalidate(roomId);
+  // "access-changed" is also how a deleted room is announced.
+  if (["commit", "branch-update", "access-changed"].includes(payload.type)) roomCache.invalidate(roomId);
 
   if (payload.type === "access-changed") {
     void recheckRoom(roomId, { rooms, sendTo, logger });

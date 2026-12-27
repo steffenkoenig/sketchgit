@@ -52,12 +52,14 @@ function ModalActions({
 function ShareModalBody({
   state,
   prefilledCommitSha,
+  roomName,
   isPublicRoom,
   retentionDays,
   onClose,
   t,
 }: {
   state: ShareModalState;
+  roomName: string | null;
   isPublicRoom: boolean;
   retentionDays: number | null;
   prefilledCommitSha: string | null;
@@ -67,6 +69,7 @@ function ShareModalBody({
   return (
     <div className="modal" style={{ maxWidth: "540px" }}>
       <h2 id="shareModalTitle">{t("modal.share.title")}</h2>
+      {roomName && <p className="modal-room-name">{roomName}</p>}
       <ShareForm
         label={state.label}
         setLabel={state.setLabel}
@@ -125,6 +128,7 @@ export function ShareModal({
     >
       <ShareModalBody
         state={state}
+        roomName={typeof info === "object" ? (info?.name ?? null) : null}
         isPublicRoom={typeof info === "object" && info?.isPublic === true}
         retentionDays={typeof info === "object" ? (info?.retentionDays ?? null) : null}
         prefilledCommitSha={prefilledCommitSha}

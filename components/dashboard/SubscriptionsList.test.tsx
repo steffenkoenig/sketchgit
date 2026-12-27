@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { render, screen, cleanup, within } from "@testing-library/react";
+import { screen, cleanup, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi, afterEach } from "vitest";
 import { SubscriptionsList } from "./SubscriptionsList";
+import { renderWithMessages as render } from "@/lib/test/renderWithMessages";
 
 // Import jest-dom to add the custom matchers to expect
 import "@testing-library/jest-dom/vitest";
@@ -28,12 +29,12 @@ describe("SubscriptionsList", () => {
 
   it("renders a list of subscriptions", () => {
     const subs: import("./SubscriptionsList").SubscriptionRow[] = [
-      { id: "sub1", roomId: "room1", roomSlug: "my-room", frequency: "HOURLY" },
-      { id: "sub2", roomId: "room2", roomSlug: null, frequency: "DAILY" },
+      { id: "sub1", roomId: "room1", roomSlug: "my-room", roomName: null, frequency: "HOURLY" },
+      { id: "sub2", roomId: "room2", roomSlug: null, roomName: null, frequency: "DAILY" },
     ];
     render(<SubscriptionsList initialSubscriptions={subs} />);
 
-    expect(screen.getByText("My Email Subscriptions")).toBeInTheDocument();
+    expect(screen.getByText("My email subscriptions")).toBeInTheDocument();
 
     // Checks if roomSlug is used when available
     const listItems = screen.getAllByRole("listitem");
@@ -42,15 +43,15 @@ describe("SubscriptionsList", () => {
     expect(within(listItems[0]).getByText(/my-room/)).toBeInTheDocument();
     expect(within(listItems[0]).getByText(/\(hourly digest\)/)).toBeInTheDocument();
 
-    // Checks if roomId is used when roomSlug is null
-    expect(within(listItems[1]).getByText((content) => content.startsWith('room2'))).toBeInTheDocument();
+    // Without a name or an address, never the id
+    expect(within(listItems[1]).getByText((content) => content.startsWith('Untitled drawing'))).toBeInTheDocument();
     expect(within(listItems[1]).getByText(/\(daily digest\)/)).toBeInTheDocument();
   });
 
   it("removes a subscription when onUnsubscribed is called", async () => {
     const subs: import("./SubscriptionsList").SubscriptionRow[] = [
-      { id: "sub1", roomId: "room1", roomSlug: "my-room", frequency: "HOURLY" },
-      { id: "sub2", roomId: "room2", roomSlug: null, frequency: "DAILY" },
+      { id: "sub1", roomId: "room1", roomSlug: "my-room", roomName: null, frequency: "HOURLY" },
+      { id: "sub2", roomId: "room2", roomSlug: null, roomName: null, frequency: "DAILY" },
     ];
     render(<SubscriptionsList initialSubscriptions={subs} />);
 
@@ -64,6 +65,6 @@ describe("SubscriptionsList", () => {
     expect(screen.queryByText(/my-room/)).not.toBeInTheDocument();
     const remainingItems = screen.getAllByRole("listitem");
     expect(remainingItems).toHaveLength(1);
-    expect(within(remainingItems[0]).getByText((content) => content.startsWith('room2'))).toBeInTheDocument();
+    expect(within(remainingItems[0]).getByText((content) => content.startsWith('Untitled drawing'))).toBeInTheDocument();
   });
 });

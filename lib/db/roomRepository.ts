@@ -464,6 +464,12 @@ export async function loadRoomSnapshot(
 export interface RoomSummary {
   id: string;
   slug: string | null;
+  /** Null when the drawing has no name, or one that is behind a password this list does not ask for. */
+  name: string | null;
+  /** How many people have the drawing in their list. */
+  memberCount: number;
+  /** The one who made the drawing cannot leave it. */
+  isCreator: boolean;
   isPublic: boolean;
   createdAt: Date;
   updatedAt: Date;
@@ -472,7 +478,7 @@ export interface RoomSummary {
 }
 
 const ROOM_ACTIVITY = {
-  _count: { select: { commits: true } },
+  _count: { select: { commits: true, memberships: true } },
   commits: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
 } satisfies Prisma.RoomInclude;
 
@@ -480,6 +486,24 @@ const ROOM_ACTIVITY = {
 function lastActivity(room: { updatedAt: Date; commits?: { createdAt: Date }[] }): Date {
   const committed = room.commits?.[0]?.createdAt;
   return committed && committed > room.updatedAt ? committed : room.updatedAt;
+}
+
+function summary(room: Prisma.RoomGetPayload<{ include: typeof ROOM_ACTIVITY }>, userId: string) {
+  return {
+    id: room.id,
+    slug: room.slug,
+    name: visibleName(room, userId),
+    isCreator: room.ownerId === userId,
+    isPublic: room.isPublic,
+    createdAt: room.createdAt,
+    updatedAt: lastActivity(room),
+    commitCount: room._count.commits,
+  };
+}
+
+/** Behind a password only the one who made the room sees its name without entering it. */
+function visibleName(room: { name: string | null; passwordHash: string | null; ownerId: string | null }, userId: string) {
+  return room.passwordHash && room.ownerId !== userId ? null : room.name;
 }
 
 /**
@@ -503,21 +527,14 @@ export async function getUserRooms(userId: string): Promise<RoomSummary[]> {
 
   return [
     ...memberships.map((m) => ({
-      id: m.room.id,
-      slug: m.room.slug,
-      isPublic: m.room.isPublic,
-      createdAt: m.room.createdAt,
-      updatedAt: lastActivity(m.room),
-      commitCount: m.room._count.commits,
+      ...summary(m.room, userId),
+      memberCount: m.room._count.memberships + (m.room.ownerId && m.room.ownerId !== userId ? 1 : 0),
       role: m.room.ownerId === userId ? ("OWNER" as const) : m.role,
     })),
+    // Rooms the person owns without being a member: they come on top of the members.
     ...ownedRooms.map((r) => ({
-      id: r.id,
-      slug: r.slug,
-      isPublic: r.isPublic,
-      createdAt: r.createdAt,
-      updatedAt: lastActivity(r),
-      commitCount: r._count.commits,
+      ...summary(r, userId),
+      memberCount: r._count.memberships + 1,
       role: "OWNER" as const,
     })),
   ].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
@@ -667,7 +684,7 @@ export type ClientRole = MemberRole | "ANONYMOUS";
 
 export type RoomAccessResult =
   | { allowed: true; role: ClientRole }
-  | { allowed: false; reason: "ROOM_NOT_FOUND" | "PRIVATE_ROOM" | "NOT_A_MEMBER" | "PASSWORD_REQUIRED" };
+  | { allowed: false; reason: "ROOM_NOT_FOUND" | "PRIVATE_ROOM" | "NOT_A_MEMBER" | "ROOM_DELETED" | "PASSWORD_REQUIRED" };
 
 /**
  * Determine whether a user is allowed to connect to a room via WebSocket
@@ -701,9 +718,11 @@ export async function checkRoomAccess(
     select: { isPublic: true, passwordHash: true, ownerId: true },
   });
 
-  // Room does not exist → creation-on-join, always allowed.
+  // Room does not exist → creation-on-join, unless it has been deleted.
   // Give EDITOR so the creator can immediately draw/commit.
-  if (!room) return { allowed: true, role: "EDITOR" };
+  if (!room) {
+    return (await isRoomDeleted(roomId)) ? { allowed: false, reason: "ROOM_DELETED" } : { allowed: true, role: "EDITOR" };
+  }
 
   const isOwner = userId !== null && userId === room.ownerId;
   if (room.passwordHash && !isOwner && !hasPasswordUnlock) {
@@ -752,6 +771,17 @@ const resolveRoomIdCache = new LRUCache<string, string>({
   ttl: 1000 * 60 * 5, // 5 minutes
 });
 
+/** Whether there was a room with this id or slug that its owner has deleted. */
+export async function isRoomDeleted(idOrSlug: string): Promise<boolean> {
+  const row = await prismaWrite.deletedRoom.findUnique({ where: { id: idOrSlug }, select: { id: true } });
+  return !!row;
+}
+
+/** Drop what `resolveRoomId` remembers about these ids and slugs. */
+export function forgetResolvedRooms(...idsOrSlugs: string[]): void {
+  for (const key of idsOrSlugs) resolveRoomIdCache.delete(key);
+}
+
 export async function resolveRoomId(idOrSlug: string): Promise<string | null> {
   if (!idOrSlug) return null;
 
@@ -773,12 +803,14 @@ export async function resolveRoomId(idOrSlug: string): Promise<string | null> {
 // ─── Room lookup helpers (BUG-001) ────────────────────────────────────────────
 
 /** Who can open the room, and whether there is somebody who may change that. */
-export async function getRoomSettings(roomId: string): Promise<{ isPublic: boolean; hasOwner: boolean }> {
+export async function getRoomSettings(
+  roomId: string,
+): Promise<{ name: string | null; isPublic: boolean; hasOwner: boolean }> {
   const room = await prismaWrite.room.findUnique({
     where: { id: roomId },
-    select: { isPublic: true, ownerId: true, _count: { select: { memberships: { where: { role: "OWNER" } } } } },
+    select: { name: true, isPublic: true, ownerId: true, _count: { select: { memberships: { where: { role: "OWNER" } } } } },
   });
-  return { isPublic: room?.isPublic ?? true, hasOwner: !!room && (room.ownerId !== null || room._count.memberships > 0) };
+  return { name: room?.name ?? null, isPublic: room?.isPublic ?? true, hasOwner: !!room && (room.ownerId !== null || room._count.memberships > 0) };
 }
 
 /** Open a room to everyone who has the address, or only to members and people with a share link. */
@@ -1345,6 +1377,7 @@ export interface RoomSubscriptionSummary {
   frequency: DigestFrequency;
   createdAt: Date;
   roomSlug: string | null;
+  roomName: string | null;
 }
 
 /**
@@ -1389,7 +1422,7 @@ export async function getRoomSubscription(
 }
 
 const roomForSubscriber = {
-  slug: true, isPublic: true, ownerId: true, memberships: { select: { userId: true } },
+  slug: true, name: true, passwordHash: true, isPublic: true, ownerId: true, memberships: { select: { userId: true } },
 } as const;
 
 /** Whether somebody with a subscription may (still) hear about the room. */
@@ -1409,6 +1442,7 @@ export async function getUserSubscriptions(userId: string): Promise<RoomSubscrip
   return rows.map((r) => ({
     id: r.id, roomId: r.roomId, frequency: r.frequency, createdAt: r.createdAt,
     roomSlug: canFollow(r.room, userId) ? r.room.slug : null,
+    roomName: canFollow(r.room, userId) ? visibleName(r.room, userId) : null,
   }));
 }
 

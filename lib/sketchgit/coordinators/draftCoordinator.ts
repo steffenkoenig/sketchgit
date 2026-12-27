@@ -28,6 +28,8 @@ function fingerprint(canvas: string): string {
 }
 
 export class DraftCoordinator {
+  /** Deleted rooms: nothing of them is kept, so that no draft brings one back. */
+  private readonly deleted = new Set<string>();
   /** Rooms whose stored draft has been dealt with. Nothing is written for any other room. */
   private readonly ready = new Set<string>();
   private readonly restoring = new Set<string>();
@@ -86,6 +88,16 @@ export class DraftCoordinator {
       // Drawn while the room was loading: keep that now.
       if (this.ctx.canvas.isDirty && this.current === null) this.changed();
     }
+  }
+
+  /** The room has been deleted: stop keeping what is on screen. */
+  forget(roomId: string): void {
+    this.deleted.add(roomId);
+    this.cancelTimers();
+    this.isPending = false;
+    this.current = null;
+    this.setUnsafe(false);
+    this.notify(null);
   }
 
   noteRemoteDrawing(): void {
@@ -154,6 +166,7 @@ export class DraftCoordinator {
     const { canvas, collab, git, ws } = this.ctx;
     if (!this.isPending || !canvas.isDirty || collab.myRole === 'VIEWER') return;
     const roomId = ws.room;
+    if (this.deleted.has(roomId)) return;
     // Before the stored draft has been dealt with, writing would replace it.
     if (!this.ready.has(roomId)) { this.setUnsafe(true); return; }
     const changedAt = this.changedAt;

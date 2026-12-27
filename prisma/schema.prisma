@@ -77,6 +77,8 @@ model TwoFactorToken {
 model Room {
   id        String   @id
   slug      String?  @unique
+  /// What people call the drawing. Not unique; the address stays `id` or `slug`.
+  name      String?
   ownerId   String?
   isPublic  Boolean  @default(true)
   /// P093 — Argon2id hash of an optional room password. Null means no
@@ -97,6 +99,12 @@ model Room {
   shareLinks  ShareLink[]
   subscriptions RoomSubscription[]
   comments    Comment[]
+}
+
+/// The id or slug of a deleted room, so that nothing creates it again.
+model DeletedRoom {
+  id        String   @id
+  deletedAt DateTime @default(now())
 }
 
 model RoomMembership {

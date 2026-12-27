@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { render, screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
+import { screen, fireEvent, waitFor, cleanup } from "@testing-library/react";
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { UnsubscribeButton } from "./UnsubscribeButton";
+import { renderWithMessages as render } from "@/lib/test/renderWithMessages";
 import * as matchers from '@testing-library/jest-dom/matchers';
 
 expect.extend(matchers);
@@ -20,9 +21,9 @@ describe("UnsubscribeButton", () => {
   });
 
   it("renders correctly", () => {
-    render(<UnsubscribeButton roomId="room-123" onUnsubscribed={mockOnUnsubscribed} />);
+    render(<UnsubscribeButton roomId="room-123" title="Kitchen" onUnsubscribed={mockOnUnsubscribed} />);
 
-    const button = screen.getByRole("button", { name: "Unsubscribe from room room-123" });
+    const button = screen.getByRole("button", { name: "Unsubscribe from “Kitchen”" });
     expect(button).toBeInTheDocument();
     expect(button).toHaveTextContent("Unsubscribe");
     expect(button).not.toBeDisabled();
@@ -34,9 +35,9 @@ describe("UnsubscribeButton", () => {
       json: async () => ({}),
     });
 
-    render(<UnsubscribeButton roomId="room-123" onUnsubscribed={mockOnUnsubscribed} />);
+    render(<UnsubscribeButton roomId="room-123" title="Kitchen" onUnsubscribed={mockOnUnsubscribed} />);
 
-    const button = screen.getByRole("button", { name: "Unsubscribe from room room-123" });
+    const button = screen.getByRole("button", { name: "Unsubscribe from “Kitchen”" });
     fireEvent.click(button);
 
     // Immediately after click, it should show "Removing..." and be disabled
@@ -64,9 +65,9 @@ describe("UnsubscribeButton", () => {
       ok: true,
     });
 
-    render(<UnsubscribeButton roomId="room/123?abc" onUnsubscribed={mockOnUnsubscribed} />);
+    render(<UnsubscribeButton roomId="room/123?abc" title="Kitchen" onUnsubscribed={mockOnUnsubscribed} />);
 
-    const button = screen.getByRole("button", { name: "Unsubscribe from room room/123?abc" });
+    const button = screen.getByRole("button", { name: "Unsubscribe from “Kitchen”" });
     fireEvent.click(button);
 
     expect(globalThis.fetch).toHaveBeenCalledWith("/api/rooms/room%2F123%3Fabc/subscribe", {
@@ -80,9 +81,9 @@ describe("UnsubscribeButton", () => {
       status: 500,
     });
 
-    render(<UnsubscribeButton roomId="room-123" onUnsubscribed={mockOnUnsubscribed} />);
+    render(<UnsubscribeButton roomId="room-123" title="Kitchen" onUnsubscribed={mockOnUnsubscribed} />);
 
-    const button = screen.getByRole("button", { name: "Unsubscribe from room room-123" });
+    const button = screen.getByRole("button", { name: "Unsubscribe from “Kitchen”" });
     fireEvent.click(button);
 
     await waitFor(() => {

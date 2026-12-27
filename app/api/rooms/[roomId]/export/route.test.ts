@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('@/lib/db/prisma', () => {
   const client = {
     $queryRaw: vi.fn(),
+    deletedRoom: { findUnique: vi.fn() },
     room: {
       findUnique: vi.fn(),
       findFirst: vi.fn(),

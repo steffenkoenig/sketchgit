@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export interface RoomInfo {
+  name?: string | null;
   isPublic: boolean;
   /** The one who asks may change the settings. */
   isOwner: boolean;

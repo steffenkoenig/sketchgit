@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ACCESS_DENIED, ROOM_JOINED } from "@/lib/sketchgit/accessEvents";
+import { NEW_DRAWING_URL } from "@/lib/sketchgit/newDrawing";
 
 export function AccessNotice() {
   const t = useTranslations("accessNotice");
@@ -20,6 +21,14 @@ export function AccessNotice() {
   }, []);
 
   if (!reason) return null;
+  if (reason === "ROOM_DELETED") {
+    return (
+      <div id="accessNotice" role="alert">
+        <strong>{t("deleted")}</strong>
+        <a href={NEW_DRAWING_URL}>{t("newDrawing")}</a>
+      </div>
+    );
+  }
   const callbackUrl = encodeURIComponent(window.location.pathname + window.location.search);
   return (
     <div id="accessNotice" role="alert">

@@ -192,4 +192,12 @@ describe('PollingFallback', () => {
     await nextPoll();
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it('stops and says so when the room has been deleted', async () => {
+    vi.mocked(fetch).mockResolvedValue(answer({ code: 'ROOM_DELETED' }, 410));
+    start();
+    await settle();
+    expect(onDenied).toHaveBeenCalledWith('ROOM_DELETED');
+    expect(fallback.isActive()).toBe(false);
+  });
 });

@@ -99,6 +99,11 @@ export function savePreferences(update: Partial<UserPreferences>): void {
   }
 }
 
+/** A deleted drawing is not the one to go back to. */
+export function forgetLastRoom(roomId: string): void {
+  if (loadLastRoomId() === roomId) savePreferences({ lastRoomId: '', lastBranchName: '' });
+}
+
 /**
  * GAP-003 §5.4 – Clears the locally-stored name/colour/last-room/last-branch
  * preferences. Not a legal requirement (these are strictly-necessary,

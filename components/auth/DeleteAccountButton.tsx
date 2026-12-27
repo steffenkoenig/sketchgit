@@ -7,6 +7,7 @@
  */
 import { useState } from "react";
 import { signOut } from "next-auth/react";
+import { useTranslations } from "next-intl";
 import { clearLocalData } from "@/lib/sketchgit/localData";
 
 interface DeleteAccountButtonProps {
@@ -14,6 +15,7 @@ interface DeleteAccountButtonProps {
 }
 
 export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
+  const t = useTranslations("dashboard.account");
   const [showConfirm, setShowConfirm] = useState(false);
   const [password, setPassword] = useState("");
   const [confirmed, setConfirmed] = useState(false);
@@ -29,10 +31,9 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
     });
-    const data = await res.json() as { message?: string };
     setLoading(false);
     if (!res.ok) {
-      setError(data.message ?? "Failed to delete account.");
+      setError(res.status === 403 ? t("wrongPassword") : t("failed"));
       return;
     }
     // GDPR – nothing should survive locally once the account is gone.
@@ -45,9 +46,9 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
       <button
         onClick={() => setShowConfirm(true)}
         className="text-red-400 hover:text-red-300 text-xs hover:underline transition-colors"
-        aria-label="Delete your account permanently"
+        aria-label={t("buttonLabel")}
       >
-        Delete Account
+        {t("button")}
       </button>
     );
   }
@@ -57,27 +58,25 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/60"
       role="dialog"
       aria-modal="true"
-      aria-label="Confirm account deletion"
+      aria-label={t("dialogLabel")}
     >
       <div className="w-full max-w-sm bg-slate-900 border border-slate-700 rounded-xl p-6 shadow-2xl">
-        <h2 className="text-base font-semibold text-white mb-2">Delete your account?</h2>
+        <h2 className="text-base font-semibold text-white mb-2">{t("title")}</h2>
         <p className="text-xs text-slate-400 mb-4">
-          This action is <strong className="text-red-400">permanent and cannot be undone</strong>.
-          Your rooms and drawings will be preserved but no longer associated with your account.
+          <strong className="text-red-400">{t("permanent")}</strong> {t("drawings")}
         </p>
 
         {error && <p role="alert" className="text-red-400 text-xs mb-3">{error}</p>}
 
         {hasPassword ? (
           <label className="block mb-4">
-            <span className="block text-xs text-slate-400 mb-1">Confirm with your password</span>
+            <span className="block text-xs text-slate-400 mb-1">{t("password")}</span>
             <input
               type="password"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-sm focus:outline-none focus:border-red-500"
-              aria-label="Password confirmation"
-              autoFocus
+                            autoFocus
             />
           </label>
         ) : (
@@ -87,9 +86,8 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
               checked={confirmed}
               onChange={(e) => setConfirmed(e.target.checked)}
               className="w-4 h-4 accent-red-500"
-              aria-label="I understand this will delete all my data"
-            />
-            <span className="text-xs text-slate-400">I understand this will delete all my data.</span>
+                          />
+            <span className="text-xs text-slate-400">{t("understand")}</span>
           </label>
         )}
 
@@ -98,14 +96,14 @@ export function DeleteAccountButton({ hasPassword }: DeleteAccountButtonProps) {
             onClick={() => { setShowConfirm(false); setPassword(""); setError(null); }}
             className="flex-1 py-2 rounded-lg border border-slate-600 text-slate-300 text-sm hover:bg-slate-800 transition-colors"
           >
-            Cancel
+            {t("cancel")}
           </button>
           <button
             onClick={() => { void handleDelete(); }}
             disabled={loading || (hasPassword ? !password : !confirmed)}
             className="flex-1 py-2 rounded-lg bg-red-600 text-white text-sm hover:bg-red-500 disabled:opacity-50 transition-colors"
           >
-            {loading ? "Deleting…" : "Delete permanently"}
+            {loading ? t("deleting") : t("confirm")}
           </button>
         </div>
       </div>

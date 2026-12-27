@@ -1,0 +1,12 @@
+/*
+ * The dashboard is written with Tailwind classes; the editor has its own CSS and is left alone, so
+ * Tailwind is loaded here only. Pages outside are reached with a full load.
+ */
+@import "tailwindcss" source(none);
+@source "./";
+@source "../../components/dashboard";
+@source "../../components/auth";
+
+/* The editor fills the window and never scrolls; a list of drawings does. */
+html:has(.dashboard),
+body:has(.dashboard) { height: auto; overflow: auto; }

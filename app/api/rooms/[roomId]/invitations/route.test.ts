@@ -18,6 +18,7 @@ vi.mock('@/lib/db/roomRepository', async (importOriginal) => {
   const mod = await importOriginal<typeof import('@/lib/db/roomRepository')>();
   return {
     ...mod,
+    isRoomDeleted: vi.fn(),
     resolveRoomId: vi.fn(),
     checkRoomAccess: vi.fn(),
   };
