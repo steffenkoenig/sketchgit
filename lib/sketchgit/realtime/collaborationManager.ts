@@ -68,6 +68,8 @@ export interface CollabCallbacks {
    * whenever it changes at runtime (role-update, e.g. an owner just changed
    * it). Used to restrict the UI for VIEWER role (read-only mode).
    */
+  /** The room's history has arrived and is shown. */
+  onRoomLoaded?: (roomId: string) => void;
   onRoleChanged?: (role: string) => void;
   /**
    * P092 – Called whenever the offline action queue changes (an action is
@@ -414,6 +416,7 @@ export class CollaborationManager {
           detached: (data.detached as string | null) ?? null,
         });
         this.loadedRoomId = this.ws.room;
+        this.cb.onRoomLoaded?.(this.ws.room);
         // Reset delta snapshot so the next broadcast is a full draw.
         this.lastBroadcastSnapshot = {};
         this.cb.renderTimeline();

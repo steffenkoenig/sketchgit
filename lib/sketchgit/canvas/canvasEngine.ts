@@ -561,14 +561,21 @@ export class CanvasEngine {
     // P022: requestRenderAll() in the loadFromJSON callback schedules a single
     // frame render rather than forcing a synchronous repaint.
     // Fabric v7: loadFromJSON is promise-based; use .then() instead of a callback.
-    void this.canvas?.loadFromJSON(migrated).then(() => {
+    this.lastLoad = this.canvas?.loadFromJSON(migrated).then(() => {
       this.applyStrokeUniformToAll();
       this.postLoadApplyEndpointControls();
       this.syncToBackground();
       this.canvas?.requestRenderAll();
     }).catch((err: unknown) => {
       logger.error({ err }, 'loadCanvasData: failed to load canvas JSON');
-    });
+    }) ?? this.lastLoad;
+  }
+
+  private lastLoad: Promise<unknown> = Promise.resolve();
+
+  /** Resolves when the drawing that was loaded last is on the canvas. */
+  async whenLoaded(): Promise<void> {
+    await this.lastLoad;
   }
 
   // ── Background ────────────────────────────────────────────────────────────
@@ -712,12 +719,16 @@ export class CanvasEngine {
    */
   onFirstDirty?: () => void;
 
+  /** Called after every change that is not committed yet. */
+  onChanged?: () => void;
+
   markDirty(): void {
     if (!this.isDirty) {
       this.onFirstDirty?.();
     }
     this.isDirty = true;
     document.getElementById('dirty')?.classList.remove('hide');
+    this.onChanged?.();
   }
 
   clearDirty(): void {

@@ -512,5 +512,15 @@
     "pictureTooLarge": "⚠ Dieses Bild ist zu groß.",
     "pictureNoRoom": "⚠ In der Zeichnung ist kein Platz für ein weiteres Bild.",
     "pictureFailed": "⚠ Dieses Bild konnte nicht eingefügt werden."
+  },
+  "draft": {
+    "back": "Deine ungespeicherten Änderungen von {time} sind wieder da.",
+    "conflict": "Deine ungespeicherten Änderungen von {time} passen nicht zur aktuellen Version.",
+    "commit": "Committen",
+    "discard": "Verwerfen",
+    "discardQuestion": "Deine ungespeicherten Änderungen von {time} verwerfen? Das lässt sich nicht rückgängig machen.",
+    "saveFile": "Als Datei speichern",
+    "close": "Schließen",
+    "kept": "Noch nicht committet. Auf diesem Gerät gesichert."
   }
 }

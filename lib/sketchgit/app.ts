@@ -23,7 +23,8 @@ export function createSketchGitApp() {
     git,
     startupPrefs,
     () => canvas,
-    () => tl
+    () => tl,
+    () => coords.drafts
   );
 
   canvas = new CanvasEngine(
@@ -38,9 +39,10 @@ export function createSketchGitApp() {
   tl = coords.tl;
 
   coords.collaboration.init();
+  coords.drafts.start();
   coords.tl.initScrollListener();
 
-  return createPublicAPI(
+  const api = createPublicAPI(
     canvas,
     coords.collaboration,
     coords.commit,
@@ -53,4 +55,11 @@ export function createSketchGitApp() {
     tlScrollLeft,
     tlScrollRight
   );
+  return {
+    ...api,
+    destroy(): void {
+      coords.drafts.stop();
+      api.destroy();
+    },
+  };
 }

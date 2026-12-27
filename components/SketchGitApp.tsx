@@ -37,6 +37,7 @@ import { ShareModal } from "./sketchgit/ShareModal";
 import { MembersModal } from "./sketchgit/MembersModal";
 import { ActivityModal } from "./sketchgit/ActivityModal";
 import { AccessNotice } from "./sketchgit/AccessNotice";
+import { DraftBar } from "./sketchgit/DraftBar";
 import { RoomPasswordModal } from "./sketchgit/RoomPasswordModal";
 import { RoomSettingsModal } from "./sketchgit/RoomSettingsModal";
 import { ShapeLibraryModal } from "./sketchgit/ShapeLibraryModal";
@@ -244,7 +245,7 @@ export default function SketchGitApp() {
               />
               <div id="cursor-layer" aria-hidden="true"></div>
             </CanvasErrorBoundary>
-            <div id="dirty" className="hide" role="status" aria-live="polite">
+            <div id="dirty" className="hide" role="status" aria-live="polite" title={t("draft.kept")}>
               <div className="yd" aria-hidden="true"></div>
               <span>{t("toolbar.uncommittedChanges")}</span>
               <button
@@ -396,6 +397,7 @@ export default function SketchGitApp() {
       />
 
       <AccessNotice />
+      <DraftBar />
 
       {/* P091: Room members/roles modal – opened from topbar */}
       <MembersModal

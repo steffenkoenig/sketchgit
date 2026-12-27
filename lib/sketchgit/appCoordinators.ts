@@ -4,6 +4,7 @@ import { BranchCoordinator } from './coordinators/branchCoordinator';
 import { CommitCoordinator } from './coordinators/commitCoordinator';
 import { MergeCoordinator } from './coordinators/mergeCoordinator';
 import { CollaborationCoordinator } from './coordinators/collaborationCoordinator';
+import { DraftCoordinator } from './coordinators/draftCoordinator';
 
 export function setupCoordinators(ctx: AppContext) {
   const tl = new TimelineCoordinator(ctx);
@@ -19,6 +20,11 @@ export function setupCoordinators(ctx: AppContext) {
       branch.openBranchCreate(ctx.git.detached);
     }
   };
+
+  const drafts = new DraftCoordinator(ctx, (...args) => commit.showConfirm(...args), () => commit.openCommitModal());
+  commit.onSaved = () => void drafts.saved();
+  branch.onSaved = (from) => void drafts.saved(from);
+  ctx.canvas.onChanged = () => drafts.changed();
 
   const merge = new MergeCoordinator(ctx, refresh);
   const collaboration = new CollaborationCoordinator(ctx, refresh);
@@ -41,5 +47,5 @@ export function setupCoordinators(ctx: AppContext) {
 
   document.addEventListener('click', outsideClickHandler);
 
-  return { tl, branch, commit, merge, collaboration, outsideClickHandler };
+  return { tl, branch, commit, merge, collaboration, drafts, outsideClickHandler };
 }

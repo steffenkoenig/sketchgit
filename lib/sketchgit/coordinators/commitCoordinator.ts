@@ -171,6 +171,7 @@ export class CommitCoordinator {
         g.detached = null;
         canvas.loadCanvasData(g.commits[sha].canvas);
         canvas.clearDirty();
+        this.onSaved?.();
         this.refresh();
         showToast('Rolled back to ' + sha.slice(0, 7));
         // P053 – notify peers that this branch tip was rolled back
@@ -178,6 +179,9 @@ export class CommitCoordinator {
       },
     );
   }
+
+  /** Called when the unsaved changes are committed or given up on purpose. */
+  onSaved?: () => void;
 
   // ─── Commit modal ──────────────────────────────────────────────────────────
 
@@ -203,6 +207,7 @@ export class CommitCoordinator {
     if (!sha) return;
     closeModal('commitModal');
     canvas.clearDirty();
+    this.onSaved?.();
     this.refresh();
     showToast(`✓ Committed: ${msg}`);
     collab.sendCommit(sha, git.commits[sha]);

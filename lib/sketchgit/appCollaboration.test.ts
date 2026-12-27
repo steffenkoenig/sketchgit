@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import type { DraftCoordinator } from './coordinators/draftCoordinator';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { setupCollaborationManager } from './appCollaboration';
 import { CollaborationManager } from './realtime/collaborationManager';
@@ -44,6 +45,9 @@ vi.mock('./offline/networkStatus', () => ({
   onNetworkStatusChange: vi.fn(),
 }));
 
+const drafts = { noteRemoteDrawing: vi.fn(), roomOpened: vi.fn(), roomLoaded: vi.fn() };
+const getDrafts = () => drafts as unknown as DraftCoordinator;
+
 describe('setupCollaborationManager', () => {
   let mockWs: any;
   let mockGit: any;
@@ -85,7 +89,8 @@ describe('setupCollaborationManager', () => {
       mockGit as GitModel,
       mockStartupPrefs,
       () => mockCanvas as CanvasEngine,
-      () => mockTl as TimelineCoordinator
+      () => mockTl as TimelineCoordinator,
+      getDrafts
     );
 
     expect(CollaborationManager).toHaveBeenCalled();
@@ -120,7 +125,8 @@ describe('setupCollaborationManager', () => {
         mockGit as GitModel,
         mockStartupPrefs,
         () => mockCanvas as CanvasEngine,
-        () => mockTl as TimelineCoordinator
+        () => mockTl as TimelineCoordinator,
+      getDrafts
       );
       const injectedOptions = (collab as any).options;
 
@@ -141,7 +147,7 @@ describe('setupCollaborationManager', () => {
 
     it('drops a branch that was deleted meanwhile, but not one the room does not know yet', () => {
       mockGit.branches = { main: 'sha1', deleted: 'sha2', unsent: 'sha3' };
-      const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+      const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
       (collab as any).options.applyGitState({
         commits: { sha1: { canvas: '{}' }, sha2: { canvas: '{}' } }, branches: { main: 'sha1' }, HEAD: 'main', detached: null,
       });
@@ -154,7 +160,8 @@ describe('setupCollaborationManager', () => {
             mockGit as GitModel,
             { lastBranchName: 'dev' },
             () => mockCanvas as CanvasEngine,
-            () => mockTl as TimelineCoordinator
+            () => mockTl as TimelineCoordinator,
+      getDrafts
         );
         const injectedOptions = (collab as any).options;
 
@@ -177,7 +184,7 @@ describe('setupCollaborationManager', () => {
 
   describe('Git model callbacks', () => {
       it('receiveCommit updates git commits', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           injectedOptions.receiveCommit('sha3', { message: 'test', branch: 'main', canvas: '{}' }, true);
@@ -185,7 +192,7 @@ describe('setupCollaborationManager', () => {
       });
 
       it('applyBranchUpdate updates git branches', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           injectedOptions.applyBranchUpdate('feature', 'sha4');
@@ -195,7 +202,7 @@ describe('setupCollaborationManager', () => {
 
   describe('Canvas callbacks', () => {
       it('applyRemoteLock, clearRemoteLock, applyViewport, getViewport map to canvas methods', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           injectedOptions.applyRemoteLock('client1', ['obj1'], '#f00');
@@ -214,7 +221,7 @@ describe('setupCollaborationManager', () => {
 
   describe('onRoomJoined', () => {
       it('saves preferences with lastRoomId', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           injectedOptions.onRoomJoined('room123');
@@ -224,7 +231,7 @@ describe('setupCollaborationManager', () => {
 
   describe('onRoleChanged', () => {
       it('adds role-viewer class and badge when role is VIEWER', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           injectedOptions.onRoleChanged('VIEWER');
@@ -235,7 +242,7 @@ describe('setupCollaborationManager', () => {
       });
 
       it('removes role-viewer class and badge when role is not VIEWER', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           // First set to viewer
@@ -253,7 +260,7 @@ describe('setupCollaborationManager', () => {
       it('calls updateOfflineBadge and creates badge when offline', async () => {
           vi.mocked(isOnline).mockReturnValue(false);
 
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           injectedOptions.onOfflineQueueChanged();
@@ -271,7 +278,7 @@ describe('setupCollaborationManager', () => {
           vi.mocked(isOnline).mockReturnValue(true);
           vi.mocked(getQueuedActions).mockResolvedValue(['action1', 'action2'] as any);
 
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           injectedOptions.onOfflineQueueChanged();
@@ -288,7 +295,7 @@ describe('setupCollaborationManager', () => {
           vi.mocked(isOnline).mockReturnValue(true);
           vi.mocked(getQueuedActions).mockResolvedValue([]);
 
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           // Create badge first
@@ -307,7 +314,7 @@ describe('setupCollaborationManager', () => {
 
   describe('onAccessDenied', () => {
       it('dispatches sketchgit:roomPasswordRequired event when reason is PASSWORD_REQUIRED', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           const dispatchSpy = vi.spyOn(document, 'dispatchEvent');
@@ -321,7 +328,7 @@ describe('setupCollaborationManager', () => {
       });
 
       it('tells the page when the room is private, without asking for a password', () => {
-          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl);
+          const collab = setupCollaborationManager(mockWs, mockGit, null, () => mockCanvas, () => mockTl, getDrafts);
           const injectedOptions = (collab as any).options;
 
           const dispatchSpy = vi.spyOn(document, 'dispatchEvent');

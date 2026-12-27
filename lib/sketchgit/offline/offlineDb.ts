@@ -16,8 +16,10 @@
 import { logger } from '../logger';
 
 const DB_NAME = 'sketchgit-offline';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 const STORE_NAME = 'pendingActions';
+/** Unsaved drawings, see drafts.ts. */
+export const DRAFTS_STORE = 'drafts';
 
 /** The two REST paths queued for offline replay — see collaborationManager.ts's _postEvent(). */
 export type OfflineActionPath = 'draw' | 'commits';
@@ -36,7 +38,7 @@ function isIndexedDbAvailable(): boolean {
   return typeof indexedDB !== 'undefined';
 }
 
-function openDb(): Promise<IDBDatabase> {
+export function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const req = indexedDB.open(DB_NAME, DB_VERSION);
     req.onupgradeneeded = () => {
@@ -45,6 +47,7 @@ function openDb(): Promise<IDBDatabase> {
         const store = db.createObjectStore(STORE_NAME, { keyPath: 'id' });
         store.createIndex('roomId', 'roomId', { unique: false });
       }
+      if (!db.objectStoreNames.contains(DRAFTS_STORE)) db.createObjectStore(DRAFTS_STORE);
     };
     req.onsuccess = () => resolve(req.result);
     req.onerror = () => reject(req.error);
