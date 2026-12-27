@@ -12,6 +12,8 @@ import type { AppContext } from './appContext';
 
 // ─── Mocks ────────────────────────────────────────────────────────────────────
 
+import { openNewDrawing } from '../newDrawing';
+vi.mock('../newDrawing', () => ({ openNewDrawing: vi.fn() }));
 vi.mock('../ui/toast', () => ({ showToast: vi.fn() }));
 vi.mock('../ui/modals', () => ({ openModal: vi.fn(), closeModal: vi.fn() }));
 
@@ -289,6 +291,58 @@ describe('CommitCoordinator', () => {
       (ctx.git.currentSHA as ReturnType<typeof vi.fn>).mockReturnValue('sha0');
       coord.cpCheckout();
       expect(ctx.collab.sendBranchUpdate).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('askNewDrawing()', () => {
+    const texts = { message: 'Leave?', confirmLabel: 'New drawing' };
+    const withObjects = (count: number) => {
+      ctx.canvas.getCanvasData = vi.fn().mockReturnValue(JSON.stringify({ objects: Array(count).fill({}) }));
+    };
+
+    beforeEach(() => {
+      vi.mocked(openNewDrawing).mockClear();
+      mockOpenModal.mockClear();
+      document.body.innerHTML += `
+        <p id="confirmModalMessage"></p>
+        <button id="confirmModalCopyBtn" hidden></button>
+        <button id="confirmModalOkBtn"></button>
+        <div id="confirmModal"></div>
+      `;
+      ctx.git.commits = { sha0: {} } as unknown as typeof ctx.git.commits;
+    });
+
+    it('goes straight on from an empty drawing', () => {
+      withObjects(0);
+      coord.askNewDrawing(texts);
+      expect(openNewDrawing).toHaveBeenCalled();
+      expect(mockOpenModal).not.toHaveBeenCalled();
+    });
+
+    it('asks, offers the link, and goes on only after confirming', () => {
+      withObjects(1);
+      coord.askNewDrawing(texts);
+      expect(openNewDrawing).not.toHaveBeenCalled();
+      expect(document.getElementById('confirmModalMessage')?.textContent).toBe('Leave?');
+      expect(document.getElementById('confirmModalCopyBtn')?.hidden).toBe(false);
+      coord.acceptConfirm();
+      expect(openNewDrawing).toHaveBeenCalled();
+    });
+
+    it('stays after cancelling, and the next question offers no link', () => {
+      withObjects(1);
+      coord.askNewDrawing(texts);
+      coord.cancelConfirm();
+      expect(openNewDrawing).not.toHaveBeenCalled();
+      coord.showConfirm('Delete?', 'Delete', () => {});
+      expect(document.getElementById('confirmModalCopyBtn')?.hidden).toBe(true);
+    });
+
+    it('asks when the canvas is empty but the drawing has versions', () => {
+      withObjects(0);
+      ctx.git.commits = { sha0: {}, sha1: {} } as unknown as typeof ctx.git.commits;
+      coord.askNewDrawing(texts);
+      expect(openNewDrawing).not.toHaveBeenCalled();
     });
   });
 

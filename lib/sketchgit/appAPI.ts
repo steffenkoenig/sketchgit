@@ -90,6 +90,7 @@ function getCoordAPI(
     cpRollback: () => commit.cpRollback(),
     cpShareCommit: () => commit.cpShareCommit(),
     openCommitModal: () => commit.openCommitModal(),
+    askNewDrawing: (texts: { message: string; confirmLabel: string }) => commit.askNewDrawing(texts),
     doCommit: () => commit.doCommit(),
     acceptConfirm: () => commit.acceptConfirm(),
     cancelConfirm: () => commit.cancelConfirm(),
