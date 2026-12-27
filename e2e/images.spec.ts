@@ -51,6 +51,12 @@ test('a large picture can be inserted, committed and is still there after a relo
   page.on('dialog', (dialog) => void dialog.accept());
   await page.reload();
   await expect(page.getByText('photo', { exact: true })).toBeVisible({ timeout: 20_000 });
+  // The pictures pasted after the commit are back as unsaved changes; without them it is the commit.
+  const bar = page.locator('#draftBar');
+  await expect(bar).toContainText('are back', { timeout: 20_000 });
+  await bar.getByRole('button', { name: 'Discard' }).click();
+  await page.locator('#confirmModalOkBtn').click();
+  await expect(dirty(page)).toHaveClass(/hide/);
   const request = page.waitForRequest((r) => r.url().endsWith('/export'));
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: /export/i }).first().click();
