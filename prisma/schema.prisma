@@ -210,6 +210,9 @@ enum RoomEventType {
   ROLLBACK
   MEMBER_JOIN
   MEMBER_LEAVE
+  BRANCH_DELETE
+  VISIBILITY_CHANGE
+  ROLE_CHANGE
 }
 
 model RoomEvent {

@@ -554,21 +554,24 @@ export async function getRoomEvents(
   roomId: string,
   take = 100,
   cursor?: string,
+  { withRoleChanges = false } = {},
 ): Promise<Array<{
   id: string;
   eventType: RoomEventType;
   actorId: string | null;
+  actor?: { name: string | null } | null;
   payload: unknown;
   createdAt: Date;
 }>> {
   return prismaRead.roomEvent.findMany({
     where: {
       roomId,
+      ...(withRoleChanges ? {} : { eventType: { not: "ROLE_CHANGE" as const } }),
       ...(cursor ? { createdAt: { lt: new Date(cursor) } } : {}),
     },
     orderBy: { createdAt: "desc" },
     take: Math.min(take, 100),
-    select: { id: true, eventType: true, actorId: true, payload: true, createdAt: true },
+    select: { id: true, eventType: true, actorId: true, actor: { select: { name: true } }, payload: true, createdAt: true },
   });
 }
 
@@ -750,8 +753,9 @@ export async function getRoomSettings(roomId: string): Promise<{ isPublic: boole
 }
 
 /** Open a room to everyone who has the address, or only to members and people with a share link. */
-export async function setRoomVisibility(roomId: string, isPublic: boolean): Promise<void> {
-  await prismaWrite.room.update({ where: { id: roomId }, data: { isPublic } });
+export async function setRoomVisibility(roomId: string, isPublic: boolean): Promise<boolean> {
+  const { count } = await prismaWrite.room.updateMany({ where: { id: roomId, isPublic: !isPublic }, data: { isPublic } });
+  return count > 0;
 }
 
 /**
@@ -1061,7 +1065,7 @@ export async function listRoomMembers(roomId: string): Promise<RoomMemberSummary
 }
 
 export type SetMemberRoleResult =
-  | { ok: true }
+  | { ok: true; changed?: { memberName: string | null } }
   | { ok: false; reason: "NOT_A_MEMBER" | "LAST_OWNER" };
 
 /**
@@ -1079,7 +1083,7 @@ export async function setRoomMemberRole(
     prismaWrite.room.findUnique({ where: { id: roomId }, select: { ownerId: true } }),
     prismaWrite.roomMembership.findUnique({
       where: { roomId_userId: { roomId, userId } },
-      select: { role: true },
+      select: { role: true, user: { select: { name: true } } },
     }),
   ]);
   if (room?.ownerId === userId) return role === "OWNER" ? { ok: true } : { ok: false, reason: "LAST_OWNER" };
@@ -1094,7 +1098,7 @@ export async function setRoomMemberRole(
     where: { roomId_userId: { roomId, userId } },
     data: { role },
   });
-  return { ok: true };
+  return existing.role === role ? { ok: true } : { ok: true, changed: { memberName: existing.user?.name ?? null } };
 }
 
 /**

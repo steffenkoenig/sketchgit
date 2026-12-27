@@ -89,7 +89,7 @@ describe.skipIf(!url)("room owner (database)", async () => {
       { userId: other, role: "OWNER", isCreator: false },
     ]);
     expect(await repo.setRoomMemberRole(roomId, creator, "EDITOR")).toEqual({ ok: false, reason: "LAST_OWNER" });
-    expect(await repo.setRoomMemberRole(roomId, other, "VIEWER")).toEqual({ ok: true });
+    expect(await repo.setRoomMemberRole(roomId, other, "VIEWER")).toMatchObject({ ok: true });
     expect(await roleOf(other)).toBe("VIEWER");
   });
 });

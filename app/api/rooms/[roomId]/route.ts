@@ -23,7 +23,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { z } from "zod";
 import { validate } from "@/lib/api/validate";
 import { apiError, ApiErrorCode } from "@/lib/api/errors";
-import { getRoomSettings, updateRoomSlug, setRoomPassword, setRoomVisibility } from "@/lib/db/roomRepository";
+import { getRoomSettings, updateRoomSlug, setRoomPassword, setRoomVisibility, appendRoomEvent } from "@/lib/db/roomRepository";
 import { hashPassword } from "@/lib/passwordHashing";
 import { mutableHeaders } from "@/lib/api/cacheHeaders";
 import { accessRoom } from "@/lib/server/requestAccess";
@@ -83,7 +83,9 @@ export async function PATCH(
   const responseExtra: { passwordProtected?: boolean; isPublic?: boolean } = {};
 
   if (v.data.isPublic !== undefined) {
-    await setRoomVisibility(roomId, v.data.isPublic);
+    if (await setRoomVisibility(roomId, v.data.isPublic)) {
+      void appendRoomEvent(roomId, "VISIBILITY_CHANGE", access.userId, { isPublic: v.data.isPublic }).catch(() => {});
+    }
     // Whoever has no access any more leaves at once; guests of a link get the part it covers.
     broadcastToRoom(roomId, { type: "access-changed" });
     responseExtra.isPublic = v.data.isPublic;

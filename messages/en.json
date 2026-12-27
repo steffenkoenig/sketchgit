@@ -95,6 +95,8 @@
     "share": "Share",
     "members": "Members",
     "roomSettings": "Room Settings",
+    "activity": "Activity",
+    "openActivity": "Activity: open the room history",
     "shapeLibrary": "Shape Library",
     "export": "Export",
     "language": "Language",
@@ -105,6 +107,30 @@
     "switchToDark": "Switch to dark theme"
   },
   "modal": {
+    "activity": {
+      "title": "Room activity",
+      "loading": "Loading activity…",
+      "empty": "Nothing has happened here yet.",
+      "loadMore": "Load older entries",
+      "retry": "Try again",
+      "close": "Close",
+      "list": "Activity, newest first",
+      "someone": "Someone",
+      "formerMember": "a member",
+      "event": {
+        "COMMIT": "{name} committed to {branch}",
+        "BRANCH_CREATE": "{name} created branch {branch}",
+        "BRANCH_CHECKOUT": "{name} switched to {branch}",
+        "BRANCH_DELETE": "{name} deleted branch {branch}",
+        "ROLLBACK": "{name} rolled back {branch}",
+        "MEMBER_JOIN": "{name} joined",
+        "MEMBER_LEAVE": "{name} left",
+        "MADE_PUBLIC": "{name} made the room public",
+        "MADE_PRIVATE": "{name} made the room private",
+        "ROLE_CHANGE": "{name} changed the role of {member} to {role}",
+        "OTHER": "{name} changed something"
+      }
+    },
     "commit": {
       "title": "\u25cf Commit Changes",
       "label": "Commit message (optional)",

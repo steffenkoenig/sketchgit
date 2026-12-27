@@ -58,7 +58,7 @@ describe('POST /api/rooms/[roomId]/branch', () => {
     expect((await post(false, true)).status).toBe(204);
     expect(deleteBranch).toHaveBeenCalledWith('room_1', 'main');
     expect(broadcastToRoom).toHaveBeenCalledWith('room_1', expect.objectContaining({ isDeleted: true }), 'me');
-    expect(appendRoomEvent).not.toHaveBeenCalled();
+    expect(appendRoomEvent).toHaveBeenCalledWith('room_1', 'BRANCH_DELETE', null, { branch: 'main' });
   });
 
   it('tells nobody about a branch that cannot be deleted', async () => {
