@@ -27,6 +27,7 @@ import { getRoomSettings, updateRoomSlug, setRoomPassword, setRoomVisibility, ap
 import { hashPassword } from "@/lib/passwordHashing";
 import { mutableHeaders } from "@/lib/api/cacheHeaders";
 import { accessRoom } from "@/lib/server/requestAccess";
+import { cleanupAfterDays } from "@/lib/server/retention";
 import { broadcastToRoom } from "@/lib/server/wsRoomBroadcaster";
 
 export const PatchRoomSchema = z.object({
@@ -49,7 +50,10 @@ export const PatchRoomSchema = z.object({
   isPublic: z.boolean().optional(),
 });
 
-/** GET /api/rooms/[roomId] – who can open the room, and whether the one who asks may change that. */
+/**
+ * GET /api/rooms/[roomId] – who can open the room, whether the one who asks may change that, and
+ * after how many idle days the room is deleted (null: never, or not by this deployment).
+ */
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ roomId: string }> },
@@ -57,7 +61,12 @@ export async function GET(
   const access = await accessRoom(req, (await params).roomId, { needs: "read" });
   if (access.refusal) return access.refusal;
   const settings = await getRoomSettings(access.roomId);
-  return NextResponse.json({ ...settings, isOwner: access.role === "OWNER" }, { headers: mutableHeaders() });
+  // Only rooms of people who were not signed in are deleted once they have been used.
+  const retentionDays = settings?.hasOwner ? null : cleanupAfterDays();
+  return NextResponse.json(
+    { ...settings, isOwner: access.role === "OWNER", ...(retentionDays !== null && { retentionDays }) },
+    { headers: mutableHeaders() },
+  );
 }
 
 export async function PATCH(

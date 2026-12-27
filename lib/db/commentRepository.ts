@@ -2,6 +2,7 @@
  * commentRepository – comments at a point of a room's drawing.
  */
 import { prismaWrite } from "@/lib/db/prisma";
+import { touchRoom } from "@/lib/db/roomRepository";
 import { MAX_COMMENTS, type RoomComment } from "@/lib/sketchgit/comments";
 
 const FIELDS = {
@@ -64,6 +65,7 @@ export async function addComment(roomId: string, comment: NewComment): Promise<R
     data: { roomId, parentId, x, y, text, authorId, guestName: authorId === null ? guestName : null },
     select: FIELDS,
   });
+  await touchRoom(roomId);
   return toComment(row);
 }
 

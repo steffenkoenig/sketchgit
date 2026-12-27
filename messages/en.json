@@ -202,7 +202,8 @@
       "loading": "Loading links\u2026",
       "existingLinks": "Active links",
       "uses": "uses",
-      "noLinks": "No active share links yet."
+      "noLinks": "No active share links yet.",
+      "retention": "Drawings made without signing in are deleted after {days} days without activity."
     },
     "visibility": {
       "title": "Who can open this room",

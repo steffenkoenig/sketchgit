@@ -202,7 +202,8 @@
       "loading": "Links werden geladen\u2026",
       "existingLinks": "Aktive Links",
       "uses": "Aufrufe",
-      "noLinks": "Noch keine aktiven Freigabe-Links."
+      "noLinks": "Noch keine aktiven Freigabe-Links.",
+      "retention": "Zeichnungen ohne Anmeldung werden nach {days} Tagen ohne Aktivität gelöscht."
     },
     "visibility": {
       "title": "Wer diesen Raum öffnen kann",

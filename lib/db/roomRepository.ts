@@ -119,6 +119,7 @@ async function saveCommitTransaction(
       },
       update: { headSha: commit.sha, headBranch: commit.branch },
     }),
+    prismaWrite.room.update({ where: { id: roomId }, data: { updatedAt: new Date() } }),
   ]);
 }
 
@@ -205,6 +206,7 @@ async function saveCommitWithDeltaTransaction(
   });
   const branchHead = await advanceBranch(roomId, commit);
   if (branchHead === commit.sha) await showInRoom(roomId, commit.branch, commit.sha);
+  await touchRoom(roomId);
 
   return { storage: storageType === CommitStorageType.DELTA ? "delta" : "snapshot", branchHead };
 }
@@ -231,6 +233,14 @@ async function advanceBranch(roomId: string, commit: CommitRecord): Promise<stri
   return branch?.headSha ?? headSha;
 }
 
+/**
+ * Record that somebody did something in the room. Writing commits, branches or comments does not
+ * change the room's own row, and the cleanup and "My Drawings" go by its `updatedAt`.
+ */
+export async function touchRoom(roomId: string): Promise<void> {
+  await prismaWrite.room.update({ where: { id: roomId }, data: { updatedAt: new Date() } });
+}
+
 /** Remember what somebody who opens the room sees first. */
 async function showInRoom(roomId: string, headBranch: string, headSha: string): Promise<void> {
   await prismaWrite.roomState.upsert({
@@ -250,6 +260,7 @@ export async function rollbackBranch(roomId: string, name: string, headSha: stri
   const { count } = await prismaWrite.branch.updateMany({ where: { roomId, name }, data: { headSha } });
   if (count === 0) return false;
   await showInRoom(roomId, name, headSha);
+  await touchRoom(roomId);
   return true;
 }
 
@@ -273,6 +284,7 @@ export async function deleteBranch(roomId: string, name: string): Promise<boolea
       data: { headBranch: next.name, headSha: next.headSha },
     }),
   ]);
+  if (count > 0) await touchRoom(roomId);
   return count > 0;
 }
 
@@ -459,6 +471,17 @@ export interface RoomSummary {
   role: "OWNER" | "EDITOR" | "COMMITTER" | "VIEWER";
 }
 
+const ROOM_ACTIVITY = {
+  _count: { select: { commits: true } },
+  commits: { orderBy: { createdAt: "desc" }, take: 1, select: { createdAt: true } },
+} satisfies Prisma.RoomInclude;
+
+/** Older commits did not change their room's `updatedAt`, so the newest one counts too. */
+function lastActivity(room: { updatedAt: Date; commits?: { createdAt: Date }[] }): Date {
+  const committed = room.commits?.[0]?.createdAt;
+  return committed && committed > room.updatedAt ? committed : room.updatedAt;
+}
+
 /**
  * Return all rooms accessible to a given user (owned + membership).
  */
@@ -468,15 +491,13 @@ export async function getUserRooms(userId: string): Promise<RoomSummary[]> {
       where: { userId },
       include: {
         room: {
-          include: { _count: { select: { commits: true } } },
+          include: ROOM_ACTIVITY,
         },
       },
-      orderBy: { room: { updatedAt: "desc" } },
     }),
     prismaRead.room.findMany({
       where: { ownerId: userId, memberships: { none: { userId } } },
-      include: { _count: { select: { commits: true } } },
-      orderBy: { updatedAt: "desc" },
+      include: ROOM_ACTIVITY,
     }),
   ]);
 
@@ -486,7 +507,7 @@ export async function getUserRooms(userId: string): Promise<RoomSummary[]> {
       slug: m.room.slug,
       isPublic: m.room.isPublic,
       createdAt: m.room.createdAt,
-      updatedAt: m.room.updatedAt,
+      updatedAt: lastActivity(m.room),
       commitCount: m.room._count.commits,
       role: m.room.ownerId === userId ? ("OWNER" as const) : m.role,
     })),
@@ -495,18 +516,20 @@ export async function getUserRooms(userId: string): Promise<RoomSummary[]> {
       slug: r.slug,
       isPublic: r.isPublic,
       createdAt: r.createdAt,
-      updatedAt: r.updatedAt,
+      updatedAt: lastActivity(r),
       commitCount: r._count.commits,
       role: "OWNER" as const,
     })),
-  ];
+  ].sort((a, b) => b.updatedAt.getTime() - a.updatedAt.getTime());
 }
 
 // ─── Cleanup ──────────────────────────────────────────────────────────────────
 
 /**
- * Delete rooms that have had no commits and no state updates for `days` days.
- * Cascades to commits, branches, memberships, and room state.
+ * Delete rooms without activity for `days` days: rooms nobody ever committed anything to (and
+ * without comments), and rooms of people who were not signed in (no owner and no members).
+ * Drawings of signed-in people are kept until they are deleted by them.
+ * Cascades to commits, branches, memberships, comments and room state.
  *
  * Rooms with IDs in `excludeRoomIds` are skipped (e.g. currently active rooms).
  * Also prunes RoomEvent rows older than `eventRetentionDays` (P074).
@@ -525,6 +548,12 @@ export async function pruneInactiveRooms(
   const result = await prismaWrite.room.deleteMany({
     where: {
       updatedAt: { lt: cutoff },
+      // Covers rooms committed to before commits changed `updatedAt`.
+      commits: { none: { createdAt: { gte: cutoff } } },
+      OR: [
+        { commits: { none: {} }, comments: { none: {} } },
+        { ownerId: null, memberships: { none: {} } },
+      ],
       ...(excludeRoomIds.length > 0 ? { id: { notIn: excludeRoomIds } } : {}),
     },
   });

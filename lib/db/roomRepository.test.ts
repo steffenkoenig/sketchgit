@@ -494,6 +494,17 @@ describe('pruneInactiveRooms', () => {
     );
   });
 
+  it('keeps used rooms of signed-in people and rooms with a recent commit', async () => {
+    mock.roomDeleteMany.mockResolvedValue({ count: 0 });
+    await pruneInactiveRooms(30);
+    const { where } = mock.roomDeleteMany.mock.calls[0][0] as { where: Record<string, unknown> };
+    expect(where.commits).toEqual({ none: { createdAt: { gte: expect.any(Date) } } });
+    expect(where.OR).toEqual([
+      { commits: { none: {} }, comments: { none: {} } },
+      { ownerId: null, memberships: { none: {} } },
+    ]);
+  });
+
   it('uses 30-day default when no argument given', async () => {
     mock.roomDeleteMany.mockResolvedValue({ count: 0 });
     await pruneInactiveRooms();

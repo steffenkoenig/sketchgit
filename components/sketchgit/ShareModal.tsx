@@ -53,11 +53,13 @@ function ShareModalBody({
   state,
   prefilledCommitSha,
   isPublicRoom,
+  retentionDays,
   onClose,
   t,
 }: {
   state: ShareModalState;
   isPublicRoom: boolean;
+  retentionDays: number | null;
   prefilledCommitSha: string | null;
   onClose: () => void;
   t: TFunction;
@@ -84,6 +86,9 @@ function ShareModalBody({
         createError={state.createError}
         isPublicRoom={isPublicRoom}
       />
+      {retentionDays !== null && (
+        <p className="info-box" role="note">{t("modal.share.retention", { days: retentionDays })}</p>
+      )}
       <NewLinkDisplay
         newLinkUrl={state.newLinkUrl}
         copiedNew={state.copiedNew}
@@ -121,6 +126,7 @@ export function ShareModal({
       <ShareModalBody
         state={state}
         isPublicRoom={typeof info === "object" && info?.isPublic === true}
+        retentionDays={typeof info === "object" ? (info?.retentionDays ?? null) : null}
         prefilledCommitSha={prefilledCommitSha}
         onClose={onClose}
         t={t}
